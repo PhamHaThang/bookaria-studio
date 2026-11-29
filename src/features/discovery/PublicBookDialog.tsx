@@ -25,7 +25,7 @@ import { Alert } from '@/shared/ui/Alert';
 import { BookCoverImage } from '@/shared/ui/BookCoverImage';
 import { Button } from '@/shared/ui/Button';
 import { PdfReaderButton } from '@/shared/ui/pdf-reader/PdfReaderButton';
-import { Avatar, AvatarFallback } from '@/shared/ui/primitives/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/shared/ui/primitives/avatar';
 import {
     Dialog,
     DialogClose,
@@ -232,6 +232,9 @@ function BookInformation({ book, onCopy }: { book: PublicBook; onCopy: () => voi
                     </DialogTitle>
                     <div className="flex min-w-0 items-center gap-2.5 text-muted-foreground text-sm">
                         <Avatar className="size-7 shrink-0" aria-hidden="true">
+                            {book.author.avatarUrl && (
+                                <AvatarImage src={book.author.avatarUrl} alt="" />
+                            )}
                             <AvatarFallback className="bg-primary text-primary-foreground text-xs">
                                 {book.author.displayName
                                     .trim()

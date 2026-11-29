@@ -15,7 +15,7 @@
     "api/publish.schema.ts": "3b220411b623d845da3ceabd494fae609f4fce0b4a7e534b0c70a33a8b9f91e5",
     "asset.schema.ts": "5fc6c90acfc06d63563da516bd1eb4ab82ef96984df944e313682bc51746fccd",
     "common.schema.ts": "cc09b2cdee4bbf5e8c337e24a0f00f2c40d819dfe5da6c7da9816c9d40c834d8",
-    "dto.schema.ts": "c6b100243a3d001fe5e4a6da0b67bfd6f1a1d06fb04d27e1dcb96909ca164ad6",
+    "dto.schema.ts": "b8f6065bf0f84776620b54992f6a17688503aa7b14f121b6907da373c8d46330",
     "enums.schema.ts": "3ea2f9dc2ede4153bae0fa4ec597acb9bbb6218eaab1437e9f915308ab4bde72",
     "error.schema.ts": "702c4fcd301e6fccb82aa5060c60acef169a94668d7e2fdee2285825d9e359a4",
     "manifest.schema.ts": "4110bf4f041c72310bbb40bf29c1402c173062640a5d944dfbc997a63c529611",

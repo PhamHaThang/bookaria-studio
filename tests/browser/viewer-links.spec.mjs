@@ -210,6 +210,7 @@ test('library labels its copied information link separately from the Viewer read
     page,
 }, info) => {
     await page.setViewportSize({ width: 1280, height: 900 });
+    const avatarUrl = new URL('/tests/browser/page.png', 'http://localhost:5183').href;
     await page.route('**/api/v1/**', (route) =>
         route.fulfill({
             json: {
@@ -217,7 +218,7 @@ test('library labels its copied information link separately from the Viewer read
                     slug: 'link-audit',
                     title: 'Sách kiểm thử liên kết',
                     description: null,
-                    author: { id: bookId, displayName: 'Tác giả' },
+                    author: { id: bookId, displayName: 'Tác giả', avatarUrl },
                     coverUrl: null,
                     language: 'vi',
                     ageMin: null,
@@ -233,6 +234,7 @@ test('library labels its copied information link separately from the Viewer read
         }),
     );
     await page.goto('/tests/browser/phone-preview.html?view=library');
+    await expect(page.locator('[data-slot="avatar-image"]')).toHaveAttribute('src', avatarUrl);
     const copy = page.getByRole('button', {
         name: 'Sao chép liên kết thông tin sách',
         exact: true,

@@ -690,7 +690,11 @@ parent.postMessage({ type: 'ready', id }, location.origin);
                 slug: book.slug,
                 title: book.title,
                 description: book.description,
-                author: { id: author.id, displayName: author.displayName },
+                author: {
+                    id: author.id,
+                    displayName: author.displayName,
+                    avatarUrl: author.avatarUrl ?? null,
+                },
                 coverUrl: book.coverUrl,
                 language: book.language,
                 ageMin: book.ageMin,
