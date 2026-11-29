@@ -33,7 +33,7 @@ type PublicHeaderNavigationProps = {
 };
 
 const linkClassName =
-    'group/public-nav relative inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-md border-b-2 border-transparent px-3 py-2 text-sm font-medium text-foreground/75 transition-colors duration-150 hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[active]:border-transparent data-[active]:text-foreground motion-reduce:transition-none max-sm:px-1.5';
+    'group/public-nav relative inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-md border-b-2 border-transparent px-2.5 py-2 text-sm font-medium text-foreground/75 transition-colors duration-150 hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[active]:border-transparent data-[active]:text-foreground motion-reduce:transition-none max-sm:px-1.5 xl:px-3';
 const hoverLine = (
     <span
         aria-hidden="true"

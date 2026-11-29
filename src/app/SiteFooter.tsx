@@ -1,9 +1,43 @@
-import { ArrowUp } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
 import { AuthDialogLink } from '@/features/auth/ui/AuthDialogLink';
 import { BookariaLogo, bookariaLogoLinkStyles } from '@/shared/ui/BookariaLogo';
-import { Button } from '@/shared/ui/primitives/button';
+
+interface SocialLink {
+    label: string;
+    href: string;
+    paths: ReactNode;
+}
+
+const socialLinks: readonly SocialLink[] = [
+    {
+        label: 'Facebook',
+        href: 'https://www.facebook.com',
+        paths: <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />,
+    },
+    {
+        label: 'YouTube',
+        href: 'https://www.youtube.com',
+        paths: (
+            <>
+                <path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17" />
+                <path d="m10 15 5-3-5-3z" />
+            </>
+        ),
+    },
+    {
+        label: 'Instagram',
+        href: 'https://www.instagram.com',
+        paths: (
+            <>
+                <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+            </>
+        ),
+    },
+];
 
 export function SiteFooter() {
     const { user } = useAuth();
@@ -98,30 +132,36 @@ export function SiteFooter() {
                         )}
                     </nav>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-4 border-on-dark/15 border-t py-5 text-on-dark-soft text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-on-dark/15 border-t py-5 pr-14 text-on-dark-soft text-sm min-[1472px]:pr-0">
                     <p className="m-0">
                         © {new Date().getFullYear()} Bookaria. All rights reserved.
                     </p>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-on-dark hover:not-disabled:bg-on-dark/10 focus-visible:outline-on-dark"
-                        onClick={() => {
-                            window.scrollTo({
-                                top: 0,
-                                behavior: window.matchMedia('(prefers-reduced-motion: reduce)')
-                                    .matches
-                                    ? 'instant'
-                                    : 'smooth',
-                            });
-                            document
-                                .querySelector<HTMLAnchorElement>('header a[href="/"]')
-                                ?.focus({ preventScroll: true });
-                        }}
-                    >
-                        Về đầu trang
-                        <ArrowUp data-icon="inline-end" />
-                    </Button>
+                    <nav aria-label="Mạng xã hội Bookaria" className="flex items-center gap-2">
+                        {socialLinks.map(({ label, href, paths }) => (
+                            <a
+                                key={label}
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={label}
+                                className="inline-flex size-10 items-center justify-center rounded-full border border-on-dark/15 text-on-dark-soft transition-colors hover:border-on-dark/35 hover:bg-on-dark/10 hover:text-on-dark focus-visible:outline-2 focus-visible:outline-on-dark focus-visible:outline-offset-2 motion-reduce:transition-none"
+                            >
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth={1.8}
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="size-[18px]"
+                                    aria-hidden="true"
+                                >
+                                    {paths}
+                                </svg>
+                                <span className="sr-only">{label}</span>
+                            </a>
+                        ))}
+                    </nav>
                 </div>
             </div>
         </footer>

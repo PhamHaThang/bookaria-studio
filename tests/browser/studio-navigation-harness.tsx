@@ -16,7 +16,7 @@ import { StudioOverviewPage } from '../../src/pages/StudioOverviewPage';
 import { TrashPage } from '../../src/pages/TrashPage';
 import { apiClient } from '../../src/shared/api/client';
 import { AssetSchema, BookSummarySchema, MeSchema } from '../../src/shared/contracts/dto.schema';
-import { FloatingThemeSwitcher } from '../../src/shared/ui/ThemeSwitcher';
+import { FloatingScrollToTop } from '../../src/shared/ui/FloatingScrollToTop';
 import '../../src/index.css';
 
 const params = new URLSearchParams(location.search);
@@ -147,7 +147,7 @@ function Shell() {
         <div className="site-shell flex min-h-dvh flex-col bg-background">
             <PublicHeader />
             <Outlet />
-            <FloatingThemeSwitcher />
+            <FloatingScrollToTop />
             <AuthDialog />
         </div>
     );

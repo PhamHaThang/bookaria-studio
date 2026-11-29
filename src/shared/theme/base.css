@@ -299,7 +299,7 @@
 }
 
 @media (width < 640px) {
-    body:has([data-slot="studio-bottom-navigation"]) [data-slot="floating-theme-switcher"] {
+    body:has([data-slot="studio-bottom-navigation"]) [data-slot="floating-scroll-to-top"] {
         bottom: calc(5rem + env(safe-area-inset-bottom));
     }
 }

@@ -7,6 +7,7 @@ import { auth, useAuth } from '@/features/auth/model/session';
 import { AuthDialogLink } from '@/features/auth/ui/AuthDialogLink';
 import { BookariaLogo, bookariaLogoLinkStyles } from '@/shared/ui/BookariaLogo';
 import { Button } from '@/shared/ui/Button';
+import { ThemeSwitcher } from '@/shared/ui/ThemeSwitcher';
 import { HeaderAccountActions } from './HeaderAccountActions';
 import {
     PublicHeaderNavigation,
@@ -70,7 +71,7 @@ export function PublicHeader() {
             transition={transition.reveal}
             className="site-header sticky top-0 z-20 w-full bg-background"
         >
-            <div className="mx-auto flex min-h-18 max-w-[1328px] items-center gap-3 px-4 max-sm:gap-2 sm:px-8 lg:gap-6">
+            <div className="mx-auto flex min-h-18 max-w-[1328px] items-center gap-2 px-4 sm:gap-3 sm:px-8 lg:gap-4 xl:gap-6">
                 <div className="flex min-w-0 items-center gap-2 justify-self-start">
                     <Link
                         to="/"
@@ -79,27 +80,30 @@ export function PublicHeader() {
                             'inline-flex min-h-11 min-w-12 shrink-0 items-center rounded-md',
                         )}
                     >
-                        <BookariaLogo className="w-36" />
+                        <BookariaLogo className="w-24 sm:w-36 min-[360px]:w-32" />
                     </Link>
                 </div>
                 <PublicHeaderNavigation links={destinations} activePath={activePath} />
-                <div className="ml-auto flex min-w-0 items-center justify-end gap-3 max-sm:gap-2 [&_[data-slot=button]]:whitespace-nowrap">
+                <div className="ml-auto flex min-w-0 items-center justify-end gap-1.5 sm:gap-3 min-[360px]:gap-2 [&_[data-slot=button]]:whitespace-nowrap">
                     {signedIn ? (
                         <HeaderAccountActions variant="compact" showStudio />
                     ) : (
-                        <div className="hidden items-center gap-3 lg:flex">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="hover:not-disabled:bg-foreground/12 active:not-disabled:bg-foreground/18"
-                                asChild
-                            >
-                                <AuthDialogLink mode="login">Đăng nhập</AuthDialogLink>
-                            </Button>
-                            <Button variant="default" size="sm" asChild>
-                                <AuthDialogLink mode="register">Đăng ký</AuthDialogLink>
-                            </Button>
-                        </div>
+                        <>
+                            <ThemeSwitcher placement="header" />
+                            <div className="hidden items-center gap-3 lg:flex">
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="hover:not-disabled:bg-foreground/12 active:not-disabled:bg-foreground/18"
+                                    asChild
+                                >
+                                    <AuthDialogLink mode="login">Đăng nhập</AuthDialogLink>
+                                </Button>
+                                <Button variant="default" size="sm" asChild>
+                                    <AuthDialogLink mode="register">Đăng ký</AuthDialogLink>
+                                </Button>
+                            </div>
+                        </>
                     )}
                     <PublicMobileNavigation links={destinations} activePath={activePath} />
                 </div>

@@ -13,9 +13,9 @@ import {
 } from 'react-router-dom';
 import { IdSchema } from '@/shared/contracts/common.schema';
 import { Button } from '@/shared/ui/Button';
+import { FloatingScrollToTop } from '@/shared/ui/FloatingScrollToTop';
 import { LoadingBoundary } from '@/shared/ui/LoadingBoundary';
 import { LoadingScreen } from '@/shared/ui/LoadingScreen';
-import { FloatingThemeSwitcher } from '@/shared/ui/ThemeSwitcher';
 import { RequireSession, SessionBoundary, useAuth } from '../features/auth';
 import { AuthDialog, LegacyAuthRoute } from '../features/auth/ui/AuthDialog';
 import { RequireVerifiedEmail } from '../features/auth/ui/SessionBoundary';
@@ -206,7 +206,7 @@ function RouterLayout() {
             <LoadingBoundary fullScreen editor={inEditor}>
                 {showSiteLayout ? <SiteLayout /> : <Outlet />}
             </LoadingBoundary>
-            {!inEditor && <FloatingThemeSwitcher />}
+            {!inEditor && <FloatingScrollToTop />}
             <AuthDialog />
         </>
     );

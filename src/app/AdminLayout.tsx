@@ -88,7 +88,7 @@ function AdminWorkspace() {
                     aria-label="Bookaria - Trang chủ"
                     className={bookariaLogoLinkStyles(
                         cn(
-                            'relative inline-flex h-16 w-36 shrink-0 items-center overflow-hidden border-border text-foreground no-underline transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none md:w-(--sidebar-width) md:border-r',
+                            'relative inline-flex h-16 w-28 shrink-0 items-center overflow-hidden border-border text-foreground no-underline transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none sm:w-36 md:w-(--sidebar-width) md:border-r',
                             collapsed && 'md:w-(--sidebar-width-icon)',
                         ),
                     )}
@@ -96,11 +96,11 @@ function AdminWorkspace() {
                     <span
                         aria-hidden={collapsed}
                         className={cn(
-                            'absolute left-4 transition-opacity duration-150 ease-out motion-reduce:transition-none md:left-6',
+                            'absolute left-3 transition-opacity duration-150 ease-out motion-reduce:transition-none sm:left-4 md:left-6',
                             collapsed && 'opacity-0',
                         )}
                     >
-                        <BookariaLogo className="w-28 md:w-36" />
+                        <BookariaLogo className="w-24 sm:w-28 md:w-36" />
                     </span>
                     <span
                         aria-hidden={!collapsed}
@@ -112,7 +112,7 @@ function AdminWorkspace() {
                         <BookariaLogo symbol className="w-9" />
                     </span>
                 </Link>
-                <div className="flex h-full min-w-0 flex-1 items-center justify-between gap-2 border-border border-b px-3 md:px-4">
+                <div className="flex h-full min-w-0 flex-1 items-center justify-between gap-2 border-border border-b px-2 sm:px-3 md:px-4">
                     <SidebarTrigger
                         ref={sidebarTrigger}
                         className="size-10 shrink-0"

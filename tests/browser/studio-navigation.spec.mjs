@@ -508,11 +508,11 @@ for (const theme of ['light', 'dark']) {
                     .getByRole('button', { name: 'Cuối trang thử nghiệm', exact: true })
                     .boundingBox();
                 const nav = await bottom.boundingBox();
-                const themeButton = await page
-                    .locator('[data-slot="floating-theme-switcher"]')
+                const scrollTop = await page
+                    .locator('[data-slot="floating-scroll-to-top"]')
                     .boundingBox();
                 expect(last.y + last.height).toBeLessThanOrEqual(nav.y);
-                expect(themeButton.y + themeButton.height).toBeLessThanOrEqual(nav.y - 8);
+                expect(scrollTop.y + scrollTop.height).toBeLessThanOrEqual(nav.y - 8);
             } else {
                 await expect(bottom).toBeHidden();
                 await expect(side).toBeVisible();
@@ -635,3 +635,162 @@ test('Studio keeps storage cards visible across breakpoints and excludes them fr
     await expect(page.getByRole('region', { name: 'Dung lượng tài nguyên' })).toHaveCount(0);
     await expect(page.locator('.studio-editor-root')).toBeVisible();
 });
+
+for (const reducedMotion of ['no-preference', 'reduce']) {
+    for (const width of [390, 1280]) {
+        test(`header theme toggle and floating scroll-to-top button work across scroll states: ${reducedMotion} ${width}`, async ({
+            page,
+        }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.emulateMedia({ reducedMotion });
+            await open(page);
+            const header = page.locator('.site-header');
+            const bellButton = header.getByRole('button', { name: /^Thông báo/ });
+            const themeButton = header.getByRole('button', {
+                name: /Chuyển sang giao diện (tối|sáng)/,
+            });
+            const floating = page.locator('[data-slot="floating-scroll-to-top"]');
+            const scrollTopButton = floating.getByRole('button', {
+                name: 'Về đầu trang',
+                exact: true,
+            });
+            await expect(themeButton).toBeVisible();
+            await expect(scrollTopButton).toHaveCount(0);
+
+            const [headerBox, bellBox, themeBox] = await Promise.all([
+                header.boundingBox(),
+                bellButton.boundingBox(),
+                themeButton.boundingBox(),
+            ]);
+            expect(themeBox.x).toBeGreaterThanOrEqual(bellBox.x + bellBox.width);
+            if (width >= 1024) {
+                const accountBox = await header
+                    .getByRole('button', { name: /^Tài khoản của / })
+                    .boundingBox();
+                expect(themeBox.x + themeBox.width).toBeLessThanOrEqual(accountBox.x);
+            } else {
+                const menuBox = await header
+                    .getByRole('button', { name: 'Mở điều hướng', exact: true })
+                    .boundingBox();
+                expect(themeBox.x + themeBox.width).toBeLessThanOrEqual(menuBox.x);
+            }
+            expect(themeBox.y).toBeGreaterThanOrEqual(headerBox.y);
+            expect(themeBox.y + themeBox.height).toBeLessThanOrEqual(
+                headerBox.y + headerBox.height,
+            );
+
+            await themeButton.click();
+            await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+
+            await page.evaluate(() =>
+                window.scrollTo({
+                    top: document.documentElement.scrollHeight,
+                    behavior: 'instant',
+                }),
+            );
+            await expect(scrollTopButton).toBeVisible();
+            await expect
+                .poll(async () => {
+                    const topBox = await scrollTopButton.boundingBox();
+                    return Boolean(topBox && topBox.width === 44 && topBox.height === 44);
+                })
+                .toBe(true);
+
+            if (width < 640) {
+                const navBox = await page
+                    .getByRole('navigation', { name: 'Điều hướng Studio dưới', exact: true })
+                    .boundingBox();
+                const topBox = await scrollTopButton.boundingBox();
+                expect(topBox.y + topBox.height).toBeLessThanOrEqual(navBox.y - 8);
+            }
+
+            await scrollTopButton.click();
+            await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+            await expect(scrollTopButton).toHaveCount(0);
+
+            await page.evaluate(() =>
+                window.scrollTo({
+                    top: document.documentElement.scrollHeight,
+                    behavior: 'instant',
+                }),
+            );
+            await expect(scrollTopButton).toBeVisible();
+            await scrollTopButton.focus();
+            await page.keyboard.press('Enter');
+            await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+            await expect(scrollTopButton).toHaveCount(0);
+            await expect(
+                header.getByRole('link', { name: 'Bookaria - Trang chủ', exact: true }),
+            ).toBeFocused();
+        });
+    }
+}
+
+for (const width of [390, 1280]) {
+    test(`public footer places copyright on the left, social links on the right, and omits back-to-top: ${width}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.route('**/api/v1/**', (route) => route.fulfill({ status: 401 }));
+        await page.goto('/');
+        const header = page.locator('.site-header');
+        const guestThemeButton = header.getByRole('button', {
+            name: /Chuyển sang giao diện (tối|sáng)/,
+        });
+        await expect(guestThemeButton).toBeVisible();
+        if (width >= 1024) {
+            const [themeBox, loginBox] = await Promise.all([
+                guestThemeButton.boundingBox(),
+                header.getByRole('link', { name: 'Đăng nhập', exact: true }).boundingBox(),
+            ]);
+            expect(themeBox.x + themeBox.width).toBeLessThanOrEqual(loginBox.x);
+        }
+        const footer = page.locator('footer');
+        await expect(footer).toBeVisible();
+        await expect(footer.getByRole('button', { name: 'Về đầu trang' })).toHaveCount(0);
+
+        const copyright = footer.getByText(/© \d{4} Bookaria\. All rights reserved\./);
+        const socialNav = footer.getByRole('navigation', {
+            name: 'Mạng xã hội Bookaria',
+            exact: true,
+        });
+        await expect(copyright).toBeVisible();
+        await expect(socialNav).toBeVisible();
+
+        const expectedSocial = [
+            ['Facebook', 'https://www.facebook.com'],
+            ['YouTube', 'https://www.youtube.com'],
+            ['Instagram', 'https://www.instagram.com'],
+        ];
+        for (const [label, href] of expectedSocial) {
+            const link = socialNav.getByRole('link', { name: label, exact: true });
+            await expect(link).toHaveAttribute('href', href);
+            await expect(link).toHaveAttribute('target', '_blank');
+            await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        }
+
+        await page.evaluate(() =>
+            window.scrollTo({
+                top: document.documentElement.scrollHeight,
+                behavior: 'instant',
+            }),
+        );
+        const floating = page.locator('[data-slot="floating-scroll-to-top"]');
+        const scrollTopButton = floating.getByRole('button', {
+            name: 'Về đầu trang',
+            exact: true,
+        });
+        await expect(scrollTopButton).toBeVisible();
+
+        const [copyBox, socialBox, floatingBox] = await Promise.all([
+            copyright.boundingBox(),
+            socialNav.boundingBox(),
+            floating.boundingBox(),
+        ]);
+        if (width >= 640) {
+            expect(copyBox.x + copyBox.width).toBeLessThanOrEqual(socialBox.x);
+        }
+        expect(socialBox.x + socialBox.width).toBeLessThanOrEqual(floatingBox.x + 1);
+    });
+}
