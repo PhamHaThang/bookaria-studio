@@ -21,6 +21,14 @@ import {
 import type { UploadCheckpoint } from '../../assets/model/upload';
 import { blankPageDimensions } from '../../pages/model/blank-page';
 import {
+    type Blueprint,
+    type BlueprintMapOptions,
+    mapBlueprintPage,
+    mergeVariables,
+    pageAssetKeys,
+    pageSceneAssetKeys,
+} from './book-blueprint';
+import {
     type DraftRecord,
     DraftRecordSchema,
     draftChanges,
@@ -378,7 +386,19 @@ export class BookDraftStore {
                     : after === null
                       ? 0
                       : working.pages.findIndex((page) => page.id === after) + 1;
-        const page: Page = {
+        const page = this.newPage(id, index, image, title);
+        const pages = [...working.pages];
+        pages.splice(index, 0, PageSummarySchema.parse(page));
+        this.change({
+            ...working,
+            pages: pages.map((item, orderIndex) => ({ ...item, orderIndex })),
+            overrides: { ...working.overrides, [id]: page },
+            blankPages: blank ? { ...working.blankPages, [id]: true } : working.blankPages,
+        });
+        return { page: { id, orderIndex: index, markerMode: page.markerMode, markerNumber: null } };
+    }
+    private newPage(id: string, index: number, image: Page['image'], title: string | null): Page {
+        return {
             id,
             bookId: this.bookId,
             orderIndex: index,
@@ -398,15 +418,125 @@ export class BookDraftStore {
             assets: {},
             updatedAt: new Date().toISOString(),
         };
-        const pages = [...working.pages];
-        pages.splice(index, 0, PageSummarySchema.parse(page));
-        this.change({
+    }
+    async importBlueprint(
+        file: Blueprint,
+        selected: string[],
+        assets: Record<string, Asset>,
+        replaceId: string | null,
+        expected: { revision: string; editVersion: number },
+        options: Pick<BlueprintMapOptions, 'clipReplacements' | 'stripMissingOptionalClips'> & {
+            keepCurrentBackground?: boolean;
+        } = {},
+    ) {
+        const { working, base } = this.state;
+        const check = () => {
+            if (
+                this.disposed ||
+                this.state.conflict ||
+                this.state.uncertain ||
+                this.state.saving ||
+                expected.editVersion !== this.state.editVersion ||
+                expected.revision !== this.state.base?.revision
+            )
+                throw new Error('Bản nháp đã thay đổi hoặc đang lưu. Hãy mở lại bản thiết kế.');
+        };
+        check();
+        if (!working || !base) throw new Error('Chưa mở được sách.');
+        const selectedSet = new Set(selected);
+        const pages = file.pages.filter((row) => selectedSet.has(row.key));
+        if (!pages.length || pages.length !== selected.length || (replaceId && pages.length !== 1))
+            throw new Error('Chọn trang cần nhập.');
+        if (!replaceId && working.pages.length + pages.length > 1000)
+            throw new Error('Mỗi sách chứa tối đa 1000 trang.');
+        const original = replaceId ? await this.loadPage(replaceId) : null;
+        const keepBackground = Boolean(replaceId && original && options.keepCurrentBackground);
+        const existing = new Set(working.pages.map((row) => row.id));
+        const destinations = new Map(
+            pages.map((page) => [page.key, replaceId ?? crypto.randomUUID()]),
+        );
+        const variables = mergeVariables(working.workflowVariables ?? [], file.workflowVariables);
+        const next = {
             ...working,
-            pages: pages.map((item, orderIndex) => ({ ...item, orderIndex })),
-            overrides: { ...working.overrides, [id]: page },
-            blankPages: blank ? { ...working.blankPages, [id]: true } : working.blankPages,
-        });
-        return { page: { id, orderIndex: index, markerMode: page.markerMode, markerNumber: null } };
+            pages: [...working.pages],
+            overrides: { ...working.overrides },
+            blankPages: { ...working.blankPages },
+            workflowVariables: variables,
+        };
+        const aspect = base.geometry.pageAspect;
+        const layouts = new Map<string, Page['image']>();
+        for (const source of pages) {
+            const mapped = mapBlueprintPage(source, assets, destinations, existing, variables, {
+                skipBackground: keepBackground,
+                clipReplacements: options.clipReplacements,
+                stripMissingOptionalClips: options.stripMissingOptionalClips,
+            });
+            if (new Blob([JSON.stringify(mapped.scene)]).size > 512 * 1024)
+                throw new Error(`Nội dung trang “${source.title || source.key}” vượt quá 512 KB.`);
+            if (
+                !keepBackground &&
+                original?.markerMode === 'CUSTOM_MARKER' &&
+                (mapped.imageAssetId ?? undefined) !== original.image.assetId
+            )
+                throw new Error(
+                    'Trang dùng marker riêng. Hãy thêm thành trang mới hoặc giữ nguyên ảnh nền.',
+                );
+            let image: Page['image'];
+            if (keepBackground && original) {
+                image = original.image;
+            } else if (mapped.imageAssetId) {
+                const id = mapped.imageAssetId;
+                const layout =
+                    layouts.get(id) ?? (await this.deps.imageLayout(this.bookId, id, aspect));
+                layouts.set(id, layout);
+                image = layout;
+            } else {
+                if (!this.deps.blankPageUrl) throw new Error('Chưa chuẩn bị được trang trắng.');
+                image = { url: this.deps.blankPageUrl, ...blankPageDimensions(aspect) };
+            }
+            const index = original?.orderIndex ?? next.pages.length;
+            const id = destinations.get(source.key) as string;
+            const keys = keepBackground ? pageSceneAssetKeys(source) : pageAssetKeys(source);
+            const page = {
+                ...(original ?? this.newPage(id, index, image, mapped.title)),
+                image,
+                thumbnailUrl: keepBackground && original ? original.thumbnailUrl : image.url,
+                title: mapped.title,
+                assets: {
+                    ...(keepBackground &&
+                    original?.image.assetId &&
+                    original.assets[original.image.assetId]
+                        ? { [original.image.assetId]: original.assets[original.image.assetId] }
+                        : {}),
+                    ...Object.fromEntries(
+                        keys.map((key) => {
+                            const { id, type, url, thumbnailUrl, meta } = assets[key];
+                            return [id, { type, url, thumbnailUrl, meta }];
+                        }),
+                    ),
+                },
+                scene: mapped.scene,
+                settings: mapped.settings,
+                objectCount: mapped.scene.objects.length,
+            };
+            next.pages[index] = PageSummarySchema.parse(page);
+            next.overrides[id] = page;
+            if (!image.assetId) next.blankPages[id] = true;
+            else delete next.blankPages[id];
+        }
+        check();
+        const body = {
+            revision: base.revision,
+            order: next.pages.map((p) => p.id),
+            workflowVariables: variables,
+            changes: draftChanges(base, next, this.basePages),
+        };
+        SaveBookDraftBodySchema.parse(body);
+        if (new Blob([JSON.stringify(body)]).size > 8 * 1024 * 1024 - 1024)
+            throw new Error('Bản nháp quá lớn để lưu trong một lượt. Hãy nhập ít trang hơn.');
+        this.end();
+        this.change(next);
+        return destinations.get(pages[0].key) as string;
     }
     async duplicatePage(id: string) {
         const source = await this.loadPage(id),
@@ -970,15 +1100,6 @@ export class BookDraftStore {
                 /* Server protects images still referenced by another page or publication. */
             }
         }
-    }
-    exportDraft() {
-        return {
-            version: 1,
-            bookId: this.bookId,
-            base: this.state.base,
-            working: this.materialize(this.state.working as WorkingBook),
-            assets: this.assets,
-        };
     }
     dispose() {
         void this.flush();
