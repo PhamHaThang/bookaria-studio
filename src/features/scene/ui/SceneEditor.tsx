@@ -24,7 +24,6 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
 } from '@/shared/ui/primitives/dropdown-menu';
-import { Input } from '@/shared/ui/primitives/input';
 import { Separator } from '@/shared/ui/primitives/separator';
 import { Spinner } from '@/shared/ui/primitives/spinner';
 import { Tabs, TabsContent } from '@/shared/ui/primitives/tabs';
@@ -41,6 +40,7 @@ import {
 import { BookariaLogo } from '../../../shared/ui/BookariaLogo';
 import { Button } from '../../../shared/ui/Button';
 import { Feedback } from '../../../shared/ui/Feedback';
+import { BookBlueprintDialog } from '../../book-draft/ui/BookBlueprintDialog';
 import { useBookDraft } from '../../book-draft/ui/book-draft-context';
 import { BookInfoDialog } from '../../books/ui/BookInfoDialog';
 import type { ImageAttachmentContext } from '../../pages/ui/PageImageForm';
@@ -140,6 +140,7 @@ function SceneEditorContent({
             bookDraftState.working?.workflowVariables || book.workflowVariables || [],
     };
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const [blueprintMode, setBlueprintMode] = useState<'import' | 'export' | null>(null);
     const [assistantOpen, setAssistantOpen] = useState(false);
     const closeAssistant = useCallback(() => setAssistantOpen(false), []);
     useEffect(() => {
@@ -183,7 +184,6 @@ function SceneEditorContent({
         [infoBusy, setInfoBusy] = useState(false),
         [infoDirty, setInfoDirty] = useState(false);
     const infoAnchor = useRef<HTMLButtonElement | null>(null);
-    const importFile = useRef<HTMLInputElement>(null);
     const [deleting, setDeleting] = useState<SceneObject[] | null>(null),
         [resetting, setResetting] = useState(false);
     const settingsEditor = useRef<PageSettingsEditorHandle>(null);
@@ -591,18 +591,6 @@ function SceneEditorContent({
         window.addEventListener('keydown', keyboard);
         return () => window.removeEventListener('keydown', keyboard);
     }, [closeAssistant]);
-    function exportBookDraft() {
-        const link = document.createElement('a'),
-            url = URL.createObjectURL(
-                new Blob([JSON.stringify(bookDraft.exportDraft(), null, 2)], {
-                    type: 'application/json',
-                }),
-            );
-        link.href = url;
-        link.download = `bookaria-draft-${book.id}.json`;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
     function exportScene() {
         const blob = new Blob([JSON.stringify({ pageId: page.id, scene: editor.draft }, null, 2)], {
             type: 'application/json',
@@ -731,17 +719,29 @@ function SceneEditorContent({
                                     Nội dung trang {page.orderIndex + 1}
                                 </DropdownMenuLabel>
                                 <DropdownMenuGroup>
-                                    <DropdownMenuItem onSelect={exportBookDraft}>
-                                        <Download /> Tải bản nháp sách
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={exportScene}>
-                                        <Download /> Xuất bản sao scene JSON
+                                    <DropdownMenuItem
+                                        disabled={
+                                            blocked ||
+                                            bookDraftState.saving ||
+                                            workflowInvalid ||
+                                            settingsDirty ||
+                                            bookDraftState.conflict
+                                        }
+                                        onSelect={() => setBlueprintMode('export')}
+                                    >
+                                        <Download /> Xuất bản thiết kế…
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
-                                        disabled={blocked}
-                                        onSelect={() => importFile.current?.click()}
+                                        disabled={
+                                            blocked ||
+                                            bookDraftState.saving ||
+                                            workflowInvalid ||
+                                            settingsDirty ||
+                                            bookDraftState.conflict
+                                        }
+                                        onSelect={() => setBlueprintMode('import')}
                                     >
-                                        <Upload /> Nhập scene JSON
+                                        <Upload /> Nhập bản thiết kế…
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                         disabled={blocked}
@@ -868,32 +868,6 @@ function SceneEditorContent({
                                 : 'Kiểm tra và xuất bản sách'}
                         </TooltipContent>
                     </Tooltip>
-                    <Input
-                        ref={importFile}
-                        type="file"
-                        accept=".json,application/json"
-                        hidden
-                        onChange={async (event) => {
-                            const file = event.currentTarget.files?.[0];
-                            event.currentTarget.value = '';
-                            if (!file) return;
-                            setError(null);
-                            try {
-                                if (file.size > 1024 * 1024)
-                                    throw new Error('Tệp JSON tối đa 1 MB.');
-                                const data = JSON.parse(await file.text());
-                                const parsed = SceneSchema.parse(data.scene ?? data);
-                                if (commands.current.blocked) return;
-                                editor.setDraft(parsed);
-                                setSelectedId(parsed.objects[0]?.id || '');
-                                setError(null);
-                            } catch {
-                                setError(
-                                    'Không nhập được scene. Hãy dùng bản JSON hợp lệ được xuất từ Bookaria (tối đa 1 MB).',
-                                );
-                            }
-                        }}
-                    />
                 </div>
             </SceneEditorHeader>
             <Feedback
@@ -1382,6 +1356,14 @@ function SceneEditorContent({
                     </Suspense>
                 </div>
             </SceneWorkbench>
+            {blueprintMode && (
+                <BookBlueprintDialog
+                    mode={blueprintMode}
+                    currentPageId={page.id}
+                    onClose={() => setBlueprintMode(null)}
+                    onImported={(id) => navigate(`/books/${book.id}/pages/${id}`)}
+                />
+            )}
             {saveBeforeAction.dialog}
             {pageAction.dialog}
             {infoOpen && (

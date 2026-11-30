@@ -1,0 +1,60 @@
+{
+    "format": "bookaria.blueprint",
+    "version": 1,
+    "geometry": {
+        "pageFormat": "A4",
+        "pageWidthMm": 210,
+        "pageAspect": 1.4142857142857144
+    },
+    "assets": [
+        {
+            "key": "9e0fc418-3822-4560-8fb7-7aef737f3831",
+            "name": "Rùa",
+            "type": "MODEL"
+        },
+        {
+            "key": "309fbc10-237c-42a1-a12e-60bd6bbb8bda",
+            "name": "Lời giới thiệu",
+            "type": "AUDIO"
+        }
+    ],
+    "workflowVariables": [],
+    "pages": [
+        {
+            "key": "f3bbd58e-6dd1-4d37-a097-24ca1b1b8771",
+            "title": "Gặp gỡ bạn Rùa",
+            "imageAssetId": null,
+            "settings": {},
+            "scene": {
+                "schemaVersion": 1,
+                "objects": [
+                    {
+                        "id": "rua",
+                        "type": "model",
+                        "name": "Rùa",
+                        "assetId": "9e0fc418-3822-4560-8fb7-7aef737f3831",
+                        "transform": {
+                            "rotation": [90, 0, 0]
+                        }
+                    }
+                ],
+                "interactions": [
+                    {
+                        "id": "cham-rua",
+                        "name": "Chạm Rùa để nghe giới thiệu",
+                        "trigger": {
+                            "type": "onTap",
+                            "objectId": "rua"
+                        },
+                        "actions": [
+                            {
+                                "type": "playAudio",
+                                "assetId": "309fbc10-237c-42a1-a12e-60bd6bbb8bda"
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

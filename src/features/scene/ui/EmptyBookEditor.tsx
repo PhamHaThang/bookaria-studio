@@ -1,4 +1,4 @@
-import { ChevronDown, FileText, Plus, Save, Send, Share2 } from 'lucide-react';
+import { ChevronDown, FileText, Plus, Save, Send, Share2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BookariaLogo } from '@/shared/ui/BookariaLogo';
@@ -16,6 +16,7 @@ import { Separator } from '@/shared/ui/primitives/separator';
 import { ThemeSwitcher } from '@/shared/ui/ThemeSwitcher';
 import type { BookDetail } from '../../../shared/contracts/dto.schema';
 import { Button } from '../../../shared/ui/Button';
+import { BookBlueprintDialog } from '../../book-draft/ui/BookBlueprintDialog';
 import { useBookDraft } from '../../book-draft/ui/book-draft-context';
 import { BookInfoDialog } from '../../books/ui/BookInfoDialog';
 import { PublicationDialog } from '../../publication/ui/PublicationDialog';
@@ -33,6 +34,7 @@ import { useSaveBeforeAction } from './use-save-before-action';
 
 export function EmptyBookEditor({ book }: { book: BookDetail }) {
     const { store, state } = useBookDraft();
+    const [blueprintOpen, setBlueprintOpen] = useState(false);
     const beforeInfo = useSaveBeforeAction({
         dirty: state.dirty,
         blocked: state.saving,
@@ -56,9 +58,29 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
     const firstPageId = book.pages[0]?.id;
     // Keep an import mounted until it finishes or the author closes it, then open its pages.
     useEffect(() => {
-        if (firstPageId && !adding && !busy && !dirty && !info && !infoBusy && !infoDirty)
+        if (
+            firstPageId &&
+            !adding &&
+            !blueprintOpen &&
+            !busy &&
+            !dirty &&
+            !info &&
+            !infoBusy &&
+            !infoDirty
+        )
             navigate(`/books/${book.id}/pages/${firstPageId}`, { replace: true });
-    }, [firstPageId, adding, busy, dirty, info, infoBusy, infoDirty, book.id, navigate]);
+    }, [
+        firstPageId,
+        adding,
+        blueprintOpen,
+        busy,
+        dirty,
+        info,
+        infoBusy,
+        infoDirty,
+        book.id,
+        navigate,
+    ]);
     function historyStep(redo = false) {
         if (blocked || dirty || infoDirty) return;
         const id = redo ? store.redo() : store.undo();
@@ -244,6 +266,15 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                     </div>
                 </ConfirmationDialog>
             )}
+            {blueprintOpen && (
+                <BookBlueprintDialog
+                    mode="import"
+                    onClose={() => setBlueprintOpen(false)}
+                    onImported={(id) =>
+                        navigate(`/books/${book.id}/pages/${id}`, { replace: true })
+                    }
+                />
+            )}
             {beforeInfo.dialog}
             <SceneWorkbench hints={<SceneCanvasHints mode="translate" objects={[]} />}>
                 <div>
@@ -293,6 +324,14 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                                 </p>
                             </EmptyDescription>
                         </EmptyHeader>
+                        <Button
+                            variant="outline"
+                            disabled={blocked || state.saving || state.conflict || state.uncertain}
+                            onClick={() => setBlueprintOpen(true)}
+                        >
+                            <Upload data-icon="inline-start" aria-hidden="true" />
+                            Nhập bản thiết kế…
+                        </Button>
                     </Empty>
                     <ScenePageDock>
                         <PageStrip

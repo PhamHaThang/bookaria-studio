@@ -56,6 +56,8 @@ export function AssetPicker({
     usedAssetIds = [],
     selectedAssetId,
     selectedAsset,
+    initialScope = 'library',
+    initialQuery = '',
     chooseLabel,
     onClear,
 }: {
@@ -63,6 +65,8 @@ export function AssetPicker({
     usedAssetIds?: string[];
     selectedAssetId?: string;
     selectedAsset?: Asset;
+    initialScope?: 'mine' | 'library';
+    initialQuery?: string;
     chooseLabel?: string;
     onClear?: () => void;
     onChoose: (asset: Asset, signal: AbortSignal) => void | Promise<void>;
@@ -71,9 +75,9 @@ export function AssetPicker({
     const { user } = useAuth();
     const [removing, setRemoving] = useState<Asset | null>(null),
         [addingId, setAddingId] = useState<string | null>(null);
-    const [scope, setScope] = useState<'mine' | 'library'>(selectedAsset?.scope || 'library');
-    const [search, setSearch] = useState(''),
-        [query, setQuery] = useState('');
+    const [scope, setScope] = useState<'mine' | 'library'>(selectedAsset?.scope || initialScope);
+    const [search, setSearch] = useState(initialQuery),
+        [query, setQuery] = useState(initialQuery);
     const [categoryId, setCategoryId] = useState(''),
         [hasAnimation, setHasAnimation] = useState(false);
     const [mode, setMode] = useState<'library' | 'upload'>('library'),
