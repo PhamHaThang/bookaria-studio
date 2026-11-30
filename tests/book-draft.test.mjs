@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, it, mock } from 'node:test';
 import { PageSchema, PageSummarySchema } from '@/shared/contracts/dto.schema';
 import { PageSettingsSchema, SceneSchema } from '@/shared/contracts/scene.schema';
 import { startBookAutosave } from '../src/features/book-draft/model/autosave.ts';
+import {
+    diagnoseAssets,
+    exportBlueprint,
+    findMissingModelClips,
+    findMissingNavigationTargets,
+    matchAssets,
+    parseBlueprint,
+} from '../src/features/book-draft/model/book-blueprint.ts';
 import { BookDraftStore } from '../src/features/book-draft/model/book-draft-store.ts';
 import { DraftRecordSchema } from '../src/features/book-draft/model/draft-model.ts';
 import { newObject } from '../src/features/scene/model/objects.ts';
@@ -126,6 +135,360 @@ async function fixture(overrides = {}) {
         },
     };
 }
+describe('portable book blueprints', () => {
+    it('ships a valid editable example with a tap trigger and two asset references', () => {
+        const example = parseBlueprint(
+            JSON.parse(
+                readFileSync(
+                    new URL('../public/mau-ban-thiet-ke.bookaria.json', import.meta.url),
+                    'utf8',
+                ),
+            ),
+        );
+        assert.equal(example.assets.length, 2);
+        assert.equal(example.pages[0].scene.interactions[0].actions[0].type, 'playAudio');
+    });
+    const sourceAsset = {
+        id: image,
+        name: 'Khung cảnh',
+        type: 'IMAGE',
+        status: 'READY',
+        url: 'https://fake.test/source.png',
+        thumbnailUrl: null,
+        meta: {},
+    };
+    const replacement = { ...sourceAsset, id: crypto.randomUUID() };
+    async function sample() {
+        const { store, deps } = await fixture();
+        const scene = SceneSchema.parse({
+            schemaVersion: 1,
+            objects: [newObject('image', 'picture', sourceAsset)],
+            interactions: [
+                {
+                    id: 'flow',
+                    trigger: { type: 'onTap', objectId: 'picture' },
+                    actions: [{ type: 'navigate', navigation: { target: 'page', pageId: p2 } }],
+                    editorLayout: [
+                        { id: 'start', x: 0, y: 0 },
+                        { id: 'go', x: 120, y: 0 },
+                    ],
+                    workflow: {
+                        version: 1,
+                        edges: [{ source: 'start', target: 'go', port: 'next' }],
+                    },
+                },
+            ],
+        });
+        store.setScene(p1, scene);
+        const loadAsset = mock.fn(async () => sourceAsset);
+        const blueprint = await exportBlueprint({
+            geometry: store.getSnapshot().base.geometry,
+            workflowVariables: [],
+            pageIds: [p1, p2],
+            loadPage: (id) => store.loadPage(id),
+            loadAsset,
+        });
+        const expected = {
+            revision: store.getSnapshot().base.revision,
+            editVersion: store.getSnapshot().editVersion,
+        };
+        return { store, deps, blueprint, expected, scene, loadAsset };
+    }
+    it('round trips unopened pages, remaps navigation and substitutions, then undoes both pages together', async () => {
+        const { store, deps, blueprint, expected, scene, loadAsset } = await sample();
+        assert.equal(loadAsset.mock.callCount(), 1);
+        const restored = parseBlueprint(JSON.parse(JSON.stringify(blueprint)));
+        const id = await store.importBlueprint(
+            restored,
+            [p1, p2],
+            { [image]: replacement },
+            null,
+            expected,
+        );
+        const order = store.getSnapshot().working.pages.map((p) => p.id);
+        assert.deepEqual(order.slice(0, 2), [p1, p2]);
+        assert.equal(order.length, 4);
+        assert.equal(id, order[2]);
+        const copy = store.getPage(id);
+        assert.equal(copy.image.assetId, replacement.id);
+        assert.equal(copy.scene.objects[0].assetId, replacement.id);
+        assert.deepEqual(copy.scene.interactions[0].workflow, scene.interactions[0].workflow);
+        assert.deepEqual(
+            copy.scene.interactions[0].editorLayout,
+            scene.interactions[0].editorLayout,
+        );
+        assert.equal(copy.scene.interactions[0].actions[0].navigation.pageId, order[3]);
+        assert.equal(deps.imageLayout.mock.callCount(), 1);
+        store.undo();
+        assert.deepEqual(
+            store.getSnapshot().working.pages.map((p) => p.id),
+            [p1, p2],
+        );
+        store.redo();
+        assert.equal(await store.save(), true);
+        assert.deepEqual(deps.save.mock.calls[0].arguments[1].order, order);
+    });
+    it('only matches a unique exact name, type and READY status', () => {
+        assert.deepEqual(
+            matchAssets(
+                [{ key: image, name: sourceAsset.name, type: 'IMAGE' }],
+                [
+                    { ...sourceAsset, type: 'MODEL' },
+                    { ...sourceAsset, name: 'khung cảnh' },
+                    { ...sourceAsset, status: 'PROCESSING' },
+                    replacement,
+                ],
+            ),
+            { [image]: replacement },
+        );
+        assert.deepEqual(
+            matchAssets(
+                [{ key: image, name: sourceAsset.name, type: 'IMAGE' }],
+                [sourceAsset, replacement],
+            ),
+            {},
+        );
+    });
+    it('keeps the current page ID for explicit replacement, and rejects a stale preview', async () => {
+        const { store, blueprint, expected } = await sample();
+        assert.equal(
+            await store.importBlueprint(blueprint, [p1], { [image]: replacement }, p1, expected),
+            p1,
+        );
+        assert.equal(store.getSnapshot().working.pages.length, 2);
+        assert.equal(store.getPage(p1).image.assetId, replacement.id);
+        await assert.rejects(
+            store.importBlueprint(blueprint, [p1], { [image]: replacement }, p1, expected),
+            /thay đổi/,
+        );
+        store.undo();
+        assert.equal(store.getPage(p1).image.assetId, image);
+    });
+    it('refuses unresolved references, wrong types and missing model clips without applying any pages', async () => {
+        const { store, blueprint, expected } = await sample();
+        const { pages } = blueprint;
+        assert.throws(() => parseBlueprint({ ...blueprint, assets: [] }), /chưa khai báo/);
+        assert.throws(() => parseBlueprint({ ...blueprint, pages: [pages[0], pages[0]] }), /trùng/);
+        await assert.rejects(
+            store.importBlueprint(
+                blueprint,
+                [p1, p2],
+                { [image]: { ...replacement, type: 'AUDIO' } },
+                null,
+                expected,
+            ),
+            /IMAGE/,
+        );
+        pages[0].scene.interactions[0].actions[0].navigation.pageId = crypto.randomUUID();
+        await assert.rejects(
+            store.importBlueprint(blueprint, [p1, p2], { [image]: replacement }, null, expected),
+            /trang đích/,
+        );
+        const model = { ...replacement, id: crypto.randomUUID(), name: 'Rùa', type: 'MODEL' };
+        pages[1].scene.objects = [
+            {
+                ...newObject('model', 'turtle', model),
+                animation: { clip: 'Run', loop: true, autoplay: true },
+            },
+        ];
+        await assert.rejects(
+            store.importBlueprint(
+                blueprint,
+                [p2],
+                { [model.id]: model, [image]: replacement },
+                null,
+                expected,
+            ),
+            /Run/,
+        );
+        assert.equal(store.getSnapshot().working.pages.length, 2);
+        assert.equal(store.getSnapshot().editVersion, expected.editVersion);
+    });
+    it('diagnoses exact IDs among duplicate names, shared library matches and unavailable assets', () => {
+        const dup = { ...sourceAsset, id: crypto.randomUUID() };
+        const lib = {
+            ...sourceAsset,
+            id: crypto.randomUUID(),
+            name: 'Âm thanh chung',
+            type: 'AUDIO',
+            scope: 'library',
+        };
+        const proc = {
+            ...sourceAsset,
+            id: crypto.randomUUID(),
+            name: 'Đang dựng',
+            type: 'MODEL',
+            status: 'PROCESSING',
+        };
+        const diag = diagnoseAssets(
+            [
+                { key: image, name: sourceAsset.name, type: 'IMAGE' },
+                { key: crypto.randomUUID(), name: sourceAsset.name, type: 'IMAGE' },
+                { key: crypto.randomUUID(), name: 'Âm thanh chung', type: 'AUDIO' },
+                { key: crypto.randomUUID(), name: 'Đang dựng', type: 'MODEL' },
+                { key: crypto.randomUUID(), name: 'Thất lạc', type: 'VIDEO' },
+            ],
+            [sourceAsset, dup, proc],
+            [lib],
+        );
+        const values = Object.values(diag);
+        assert.equal(values[0].status, 'matched-id');
+        assert.equal(values[0].asset.id, image);
+        assert.equal(values[1].status, 'duplicate');
+        assert.equal(values[1].candidates.length, 2);
+        assert.equal(values[2].status, 'matched-library');
+        assert.equal(values[2].asset.id, lib.id);
+        assert.equal(values[3].status, 'unavailable');
+        assert.equal(values[3].unavailableStatus, 'PROCESSING');
+        assert.equal(values[4].status, 'missing');
+    });
+    it('supports model clip remapping, optional clip stripping, navigation detection and keeping background on CUSTOM_MARKER', async () => {
+        const { store, remote, getSnapshot, setRemote } = await fixture();
+        const customPage = {
+            ...remote.get(p1),
+            markerMode: 'CUSTOM_MARKER',
+            image: {
+                assetId: image,
+                url: 'https://fake.test/custom.png',
+                width: 640,
+                height: 960,
+            },
+            thumbnailUrl: 'https://fake.test/custom-thumb.png',
+        };
+        remote.set(p1, customPage);
+        setRemote({
+            ...getSnapshot(),
+            pages: [PageSummarySchema.parse(customPage), PageSummarySchema.parse(remote.get(p2))],
+        });
+        await store.readLatest(true);
+
+        const oldModelId = crypto.randomUUID();
+        const newModel = {
+            ...replacement,
+            id: crypto.randomUUID(),
+            name: 'Rùa mới',
+            type: 'MODEL',
+            meta: { animations: ['Swim'] },
+        };
+        const staticModel = { ...newModel, id: crypto.randomUUID(), name: 'Tượng tĩnh', meta: {} };
+        const freshExpected = {
+            revision: store.getSnapshot().base.revision,
+            editVersion: store.getSnapshot().editVersion,
+        };
+        const file = parseBlueprint({
+            format: 'bookaria.blueprint',
+            version: 1,
+            geometry: store.getSnapshot().base.geometry,
+            workflowVariables: [],
+            assets: [{ key: oldModelId, name: 'Rùa cũ', type: 'MODEL' }],
+            pages: [
+                {
+                    key: p1,
+                    title: 'Trang giữ marker',
+                    imageAssetId: null,
+                    settings: { lighting: 'warm' },
+                    scene: {
+                        schemaVersion: 1,
+                        objects: [
+                            {
+                                id: 'turtle',
+                                type: 'model',
+                                name: 'Rùa',
+                                assetId: oldModelId,
+                                transform: {
+                                    position: [0, 0, 0],
+                                    rotation: [90, 0, 0],
+                                    scale: [1, 1, 1],
+                                },
+                                controls: { enabled: true, idleClip: 'Idle' },
+                                animation: { clip: 'Roar', loop: false, autoplay: false },
+                            },
+                        ],
+                        interactions: [
+                            {
+                                id: 'act',
+                                trigger: { type: 'onTap', objectId: 'turtle' },
+                                actions: [
+                                    {
+                                        type: 'playAnimation',
+                                        objectId: 'turtle',
+                                        clip: 'Roar',
+                                        loop: false,
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            ],
+        });
+
+        assert.equal(findMissingModelClips(file.pages, { [oldModelId]: newModel }).length, 2);
+        assert.equal(
+            findMissingNavigationTargets(
+                [
+                    {
+                        ...file.pages[0],
+                        scene: SceneSchema.parse({
+                            schemaVersion: 1,
+                            objects: [],
+                            interactions: [
+                                {
+                                    id: 'nav',
+                                    trigger: { type: 'onPageEnter' },
+                                    actions: [
+                                        {
+                                            type: 'navigate',
+                                            navigation: {
+                                                target: 'page',
+                                                pageId: crypto.randomUUID(),
+                                            },
+                                        },
+                                    ],
+                                },
+                            ],
+                        }),
+                    },
+                ],
+                new Set([p1]),
+                new Set(),
+            ).length,
+            1,
+        );
+
+        // Static model still rejects required playAnimation even when stripping optional clips.
+        await assert.rejects(
+            store.importBlueprint(file, [p1], { [oldModelId]: staticModel }, p1, freshExpected, {
+                keepCurrentBackground: true,
+                stripMissingOptionalClips: true,
+            }),
+            /Roar/,
+        );
+
+        // Remapping 'Roar' -> 'Swim' and clearing optional 'Idle' keeps CUSTOM_MARKER & background image intact.
+        const outId = await store.importBlueprint(
+            file,
+            [p1],
+            { [oldModelId]: newModel },
+            p1,
+            freshExpected,
+            {
+                keepCurrentBackground: true,
+                clipReplacements: { [oldModelId]: { Roar: 'Swim', Idle: null } },
+            },
+        );
+        assert.equal(outId, p1);
+        const updated = store.getPage(p1);
+        assert.equal(updated.markerMode, 'CUSTOM_MARKER');
+        assert.equal(updated.image.url, 'https://fake.test/custom.png');
+        assert.equal(updated.thumbnailUrl, 'https://fake.test/custom-thumb.png');
+        assert.equal(updated.settings.lighting, 'warm');
+        assert.equal(updated.scene.objects[0].assetId, newModel.id);
+        assert.equal(updated.scene.objects[0].animation.clip, 'Swim');
+        assert.equal(updated.scene.objects[0].controls.idleClip, undefined);
+        assert.equal(updated.scene.interactions[0].actions[0].clip, 'Swim');
+    });
+});
 function withText(text) {
     return SceneSchema.parse({
         schemaVersion: 1,
@@ -337,12 +700,7 @@ describe('book working drafts', () => {
         assert.equal(second.getSnapshot().conflict, true);
         assert.equal(await second.save(), false);
         assert.equal(deps.save.mock.callCount(), 0);
-        assert.equal(
-            second.exportDraft().working.overrides[p1].scene.objects[0].text,
-            {
-                text: 'Keep',
-            }.text,
-        );
+        assert.equal(second.getPage(p1).scene.objects[0].text, 'Keep');
     });
     it('persists an uncertain attempt and retries the same identities when reconciling a lost response', async () => {
         const { store, deps, make, setRemote, getSnapshot } = await fixture();

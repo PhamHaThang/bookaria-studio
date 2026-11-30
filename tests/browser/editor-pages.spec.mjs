@@ -20,6 +20,165 @@ async function selectedTitle(page) {
     });
 }
 
+test('exports a design file and imports its pages into the editor as one undo step', async ({
+    page,
+}) => {
+    await open(page, 'pages=2');
+    await page.getByRole('button', { name: 'Tác vụ trang' }).click();
+    await page.getByRole('menuitem', { name: 'Xuất bản thiết kế…' }).click();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Xuất JSON' }).click();
+    const path = await (await download).path();
+    await page.getByRole('button', { name: 'Tác vụ trang' }).click();
+    await page.getByRole('menuitem', { name: 'Nhập bản thiết kế…' }).click();
+    await page.getByLabel('Tệp bản thiết kế').setInputFiles(path);
+    await page.getByRole('button', { name: 'Thêm 2 trang' }).click();
+    await expect(page.getByRole('dialog', { name: 'Nhập bản thiết kế' })).toBeHidden();
+    await expect
+        .poll(() =>
+            page.evaluate(() => window.__editorPages.store.getSnapshot().working.pages.length),
+        )
+        .toBe(4);
+    await page.keyboard.press('Control+z');
+    await expect
+        .poll(() =>
+            page.evaluate(() => window.__editorPages.store.getSnapshot().working.pages.length),
+        )
+        .toBe(2);
+});
+test('chooses a replacement for missing narration before applying the blueprint', async ({
+    page,
+}) => {
+    await open(page, 'pages=1&audio=1');
+    await page.getByRole('button', { name: 'Tác vụ trang' }).click();
+    await page.getByRole('menuitem', { name: 'Nhập bản thiết kế…' }).click();
+    const key = '139ae5f9-003d-4441-a7f5-500e1a087a65';
+    const file = {
+        format: 'bookaria.blueprint',
+        version: 1,
+        geometry: { pageFormat: 'A4', pageAspect: Math.SQRT2, pageWidthMm: 210 },
+        workflowVariables: [],
+        assets: [{ key, name: 'Lời kể đã mất', type: 'AUDIO' }],
+        pages: [
+            {
+                key: '3ba802df-5ade-4530-bd69-b2fb925c68d9',
+                title: 'Trang nhập thử',
+                imageAssetId: null,
+                settings: { narrationAssetId: key },
+                scene: { schemaVersion: 1, objects: [] },
+            },
+        ],
+    };
+    await page.getByLabel('Tệp bản thiết kế').setInputFiles({
+        name: 'test.bookaria.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(file)),
+    });
+    const apply = page.getByRole('button', { name: 'Thêm 1 trang', exact: true });
+    await expect(apply).toBeDisabled();
+    await page.getByRole('button', { name: 'Chọn thay thế' }).click();
+    await page.getByRole('button', { name: 'Xem Nhạc rừng', exact: true }).click();
+    await page.getByRole('button', { name: 'Dùng tài nguyên này', exact: true }).click();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await expect.poll(() => selectedTitle(page)).toBe('Trang nhập thử');
+    const id = await page.evaluate(() => {
+        const { store, router } = window.__editorPages;
+        return store.getPage(router.state.location.pathname.split('/').at(-1)).settings
+            .narrationAssetId;
+    });
+    expect(id).toBeTruthy();
+    expect(id).not.toBe(key);
+});
+test('imports a blueprint from the empty book editor and opens the new page', async ({ page }) => {
+    await open(page, 'pages=0&start=edit');
+    await expect(page.getByRole('heading', { name: 'Sách chưa có trang' })).toBeVisible();
+    await page.getByRole('button', { name: 'Nhập bản thiết kế…' }).click();
+    const file = {
+        format: 'bookaria.blueprint',
+        version: 1,
+        geometry: { pageFormat: 'A4', pageAspect: Math.SQRT2, pageWidthMm: 210 },
+        workflowVariables: [],
+        assets: [],
+        pages: [
+            {
+                key: '7b538749-5f05-4176-b4be-d9e4d3a7c82a',
+                title: 'Trang khôi phục từ sách trống',
+                imageAssetId: null,
+                settings: {},
+                scene: { schemaVersion: 1, objects: [] },
+            },
+        ],
+    };
+    await page.getByLabel('Tệp bản thiết kế').setInputFiles({
+        name: 'empty-restore.bookaria.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(file)),
+    });
+    await page.getByRole('button', { name: 'Thêm 1 trang', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Nhập bản thiết kế' })).toBeHidden();
+    await expect.poll(() => selectedTitle(page)).toBe('Trang khôi phục từ sách trống');
+});
+test('overwrites a CUSTOM_MARKER page while keeping its existing background image', async ({
+    page,
+}) => {
+    await open(page, 'pages=1&marker=1');
+    await page.getByRole('button', { name: 'Đóng thiết lập AR Marker' }).click();
+    await page.getByRole('button', { name: 'Tác vụ trang' }).click();
+    await page.getByRole('menuitem', { name: 'Nhập bản thiết kế…' }).click();
+    const file = {
+        format: 'bookaria.blueprint',
+        version: 1,
+        geometry: { pageFormat: 'A4', pageAspect: Math.SQRT2, pageWidthMm: 210 },
+        workflowVariables: [],
+        assets: [],
+        pages: [
+            {
+                key: '81d8d4a0-a0bc-4e3f-9d9b-423b4f903aa5',
+                title: 'Trang ghi đè giữ nền',
+                imageAssetId: null,
+                settings: { lighting: 'warm' },
+                scene: {
+                    schemaVersion: 1,
+                    objects: [
+                        {
+                            id: 'label1',
+                            type: 'text',
+                            text: 'Nội dung mới',
+                            transform: {
+                                position: [0, 0, 0],
+                                rotation: [0, 0, 0],
+                                scale: [1, 1, 1],
+                            },
+                        },
+                    ],
+                },
+            },
+        ],
+    };
+    await page.getByLabel('Tệp bản thiết kế').setInputFiles({
+        name: 'overwrite-marker.bookaria.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(file)),
+    });
+    await page.getByLabel(/Thay nội dung trang đang mở/).check();
+    await expect(page.getByLabel(/Giữ nguyên ảnh nền/)).toBeChecked();
+    await page.getByRole('button', { name: 'Thay nội dung trang', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Nhập bản thiết kế' })).toBeHidden();
+    await expect.poll(() => selectedTitle(page)).toBe('Trang ghi đè giữ nền');
+    const state = await page.evaluate(() => {
+        const { store, router } = window.__editorPages;
+        const p = store.getPage(router.state.location.pathname.split('/').at(-1));
+        return {
+            markerMode: p?.markerMode,
+            imageUrl: p?.image.url,
+            text: p?.scene.objects[0]?.text,
+        };
+    });
+    expect(state.markerMode).toBe('CUSTOM_MARKER');
+    expect(state.imageUrl).toContain('/tests/browser/page.png');
+    expect(state.text).toBe('Nội dung mới');
+});
 test('opening pages in the same book reuses the design canvas', async ({ page }) => {
     await open(page, 'pages=2');
     const canvas = page.locator('.scene-three-host canvas');
