@@ -8,6 +8,8 @@ import {
     findSceneReferenceIssues,
     type InteractionRule,
     InteractionRuleSchema,
+    type PageSettings,
+    PageSettingsSchema,
     type Scene,
     type SceneObject,
     SceneSchema,
@@ -24,6 +26,8 @@ export function proposalSnapshot(
     bookContext?: {
         variables: WorkflowVariable[];
         pages: { id: string; title?: string | null }[];
+        pageSettings?: PageSettings;
+        pageTitle?: string | null;
         targetRuleId?: string;
         targetObjectId?: string;
     },
@@ -46,6 +50,10 @@ export type AppliedAiPlan = {
     objects?: { before?: SceneObject; after: SceneObject }[];
     removedObjects?: { item: SceneObject; index: number }[];
     removedRules?: { item: InteractionRule; index: number }[];
+    pageSettingsBefore?: PageSettings;
+    pageSettingsAfter?: PageSettings;
+    pageTitleBefore?: string | null;
+    pageTitleAfter?: string | null;
 };
 
 function checkSceneChanges(before: Scene, after: Scene, changed: Set<string>) {
@@ -58,7 +66,12 @@ function checkSceneChanges(before: Scene, after: Scene, changed: Set<string>) {
         throw new Error('Thay đổi vượt giới hạn của trang hoặc có mã luồng bị trùng.');
 }
 
-export function stageAiPlan(scene: Scene, variables: WorkflowVariable[], plan: InteractionAiPlan) {
+export function stageAiPlan(
+    scene: Scene,
+    variables: WorkflowVariable[],
+    plan: InteractionAiPlan,
+    currentPage?: { settings?: PageSettings; title?: string | null },
+) {
     const seen = new Set<string>();
     const objects = applyAiObjectEdits(
         scene.objects,
@@ -135,9 +148,19 @@ export function stageAiPlan(scene: Scene, variables: WorkflowVariable[], plan: I
         ],
     };
     checkSceneChanges(scene, next, seen);
+    const pageSettingsBefore = currentPage?.settings ?? PageSettingsSchema.parse({});
+    const pageSettingsAfter = plan.pageSettings
+        ? PageSettingsSchema.parse({ ...pageSettingsBefore, ...plan.pageSettings })
+        : undefined;
+    const normalizeTitle = (value?: string | null) => value?.trim() || null;
+    const pageTitleBefore = normalizeTitle(currentPage?.title);
+    const pageTitleAfter =
+        plan.pageTitle !== undefined ? normalizeTitle(plan.pageTitle) : undefined;
     return {
         scene: next,
         variables: WorkflowVariablesSchema.parse([...variables, ...plan.variables]),
+        ...(pageSettingsAfter ? { settings: pageSettingsAfter } : {}),
+        ...(pageTitleAfter !== undefined ? { title: pageTitleAfter } : {}),
         edit: {
             rules,
             variables: plan.variables,
@@ -151,11 +174,18 @@ export function stageAiPlan(scene: Scene, variables: WorkflowVariable[], plan: I
             removedRules: scene.interactions.flatMap((item, index) =>
                 removeRules.has(item.id) ? [{ item, index }] : [],
             ),
+            ...(pageSettingsAfter ? { pageSettingsBefore, pageSettingsAfter } : {}),
+            ...(pageTitleAfter !== undefined ? { pageTitleBefore, pageTitleAfter } : {}),
         } satisfies AppliedAiPlan,
     };
 }
 
-export function aiPlanState(scene: Scene, variables: WorkflowVariable[], edit: AppliedAiPlan) {
+export function aiPlanState(
+    scene: Scene,
+    variables: WorkflowVariable[],
+    edit: AppliedAiPlan,
+    currentPage?: { settings?: PageSettings; title?: string | null },
+) {
     const states = [
         ...edit.rules.map(({ before, after }) => [
             scene.interactions.find(({ id }) => id === after.id),
@@ -182,6 +212,18 @@ export function aiPlanState(scene: Scene, variables: WorkflowVariable[], edit: A
             undefined,
             item,
         ]),
+        ...(edit.pageSettingsAfter
+            ? [[currentPage?.settings, edit.pageSettingsBefore, edit.pageSettingsAfter]]
+            : []),
+        ...(edit.pageTitleAfter !== undefined
+            ? [
+                  [
+                      currentPage?.title?.trim() || null,
+                      edit.pageTitleBefore ?? null,
+                      edit.pageTitleAfter,
+                  ],
+              ]
+            : []),
     ];
     const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
     if (states.every(([current, , after]) => equal(current, after))) return 'applied';

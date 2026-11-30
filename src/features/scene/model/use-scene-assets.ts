@@ -1,12 +1,20 @@
 import { useQueries } from '@tanstack/react-query';
 import type { AssetRef } from '../../../shared/contracts/asset.schema';
-import { type Scene, sceneAssetIds } from '../../../shared/contracts/scene.schema';
+import {
+    type PageSettings,
+    type Scene,
+    sceneAssetIds,
+} from '../../../shared/contracts/scene.schema';
 import { assetKeys, assetsApi } from '../../assets';
 import { useAuth } from '../../auth';
 
-export function useSceneAssets(scene: Scene, known: Record<string, AssetRef>) {
+export function useSceneAssets(
+    scene: Scene,
+    known: Record<string, AssetRef>,
+    settings?: PageSettings,
+) {
     const { user } = useAuth();
-    const missing = sceneAssetIds(scene).filter((id) => !known[id]);
+    const missing = sceneAssetIds(scene, settings).filter((id) => !known[id]);
     const queries = useQueries({
         queries: missing.map((id) => ({
             queryKey: assetKeys.detail(user?.id || '', id),

@@ -52,7 +52,7 @@ export function InteractionTestPanel({
     onStep: (event: InteractionStepEvent) => void;
     onReset?: () => void;
     onMemoryChange?: (values: Record<string, boolean | number | string>) => void;
-    onRepair: (repair: PreviewRepair) => void;
+    onRepair: (repair: PreviewRepair, failure?: PreviewFailure) => void;
     embedded?: boolean;
 } & (
     | { mode: 'page' | 'layout'; rule?: InteractionRule }
@@ -392,7 +392,7 @@ export function InteractionTestPanel({
                         <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => onRepair(failure.repair as PreviewRepair)}
+                            onClick={() => onRepair(failure.repair as PreviewRepair, failure)}
                         >
                             {failure.repair.kind === 'memory'
                                 ? 'Sửa thông tin ghi nhớ'

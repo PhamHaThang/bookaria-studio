@@ -68,6 +68,8 @@ export type SceneCanvasHandle = {
     previewTextColor: (id: string, color: string) => void;
     getPreviewView: () => PreviewView | undefined;
     getDisplayedRotation: (id: string) => SceneObject['transform']['rotation'] | undefined;
+    getObjectBounds: () => Record<string, [number, number, number]>;
+    captureSnapshot: () => string | undefined;
 };
 type Props = {
     audioStore: SceneAudioStore;
@@ -115,6 +117,8 @@ export function SceneCanvas(props: Props) {
         previewTextColor: SceneCanvasHandle['previewTextColor'];
         retry: (id: string) => void;
         getDisplayedRotation: SceneCanvasHandle['getDisplayedRotation'];
+        getObjectBounds: SceneCanvasHandle['getObjectBounds'];
+        captureSnapshot: SceneCanvasHandle['captureSnapshot'];
         mode: (mode: Mode, snap: boolean, space: Space, steps: SnapSteps) => void;
         grid: (settings: EditorGridSettings, widthMm: number) => void;
         shift: (active: boolean) => void;
@@ -131,6 +135,8 @@ export function SceneCanvas(props: Props) {
             getDisplayedRotation: (id) => api.current?.getDisplayedRotation(id),
             getPreviewView: () => api.current?.getPreviewView(),
             previewTextColor: (id, color) => api.current?.previewTextColor(id, color),
+            getObjectBounds: () => api.current?.getObjectBounds() ?? {},
+            captureSnapshot: () => api.current?.captureSnapshot(),
         }),
         [],
     );
@@ -626,6 +632,73 @@ export function SceneCanvas(props: Props) {
             getDisplayedRotation(id) {
                 const node = nodes.get(id);
                 return node?.billboard.getDisplayedRotation();
+            },
+            getObjectBounds() {
+                if (disposed) return {};
+                const result: Record<string, [number, number, number]> = {};
+                const size = new THREE.Vector3();
+                for (const [id, node] of nodes) {
+                    if (node.spec.type === 'audio' || node.status !== 'ready') continue;
+                    const box = nodeBounds(node);
+                    if (box.isEmpty()) continue;
+                    box.getSize(size);
+                    if (
+                        size.x > 0 &&
+                        size.y > 0 &&
+                        size.z > 0 &&
+                        Number.isFinite(size.x) &&
+                        Number.isFinite(size.y) &&
+                        Number.isFinite(size.z)
+                    ) {
+                        result[id] = [
+                            Math.min(20, Math.max(0.001, Number(size.x.toFixed(3)))),
+                            Math.min(20, Math.max(0.001, Number(size.y.toFixed(3)))),
+                            Math.min(20, Math.max(0.001, Number(size.z.toFixed(3)))),
+                        ];
+                    }
+                }
+                return result;
+            },
+            captureSnapshot() {
+                if (disposed) return undefined;
+                const canvas = renderer.domElement;
+                if (!canvas.width || !canvas.height) return undefined;
+                const controlsWasVisible = controls.visible;
+                const outlineWasVisible = outlineSpace.visible;
+                const gridWasVisible = editorGrid.grid.visible;
+                controls.visible = false;
+                outlineSpace.visible = false;
+                editorGrid.grid.visible = false;
+                try {
+                    if (latest.current.suspended) sync();
+                    renderer.render(scene, camera);
+                    const maxEdge = 512;
+                    const scale = Math.min(1, maxEdge / Math.max(canvas.width, canvas.height));
+                    const width = Math.max(1, Math.round(canvas.width * scale));
+                    const height = Math.max(1, Math.round(canvas.height * scale));
+                    const out = document.createElement('canvas');
+                    out.width = width;
+                    out.height = height;
+                    const ctx = out.getContext('2d');
+                    if (!ctx) return undefined;
+                    ctx.drawImage(canvas, 0, 0, width, height);
+                    for (const quality of [0.72, 0.55, 0.4]) {
+                        const dataUrl = out.toDataURL('image/jpeg', quality);
+                        if (
+                            dataUrl.startsWith('data:image/jpeg;base64,') &&
+                            dataUrl.length <= 120_000
+                        )
+                            return dataUrl;
+                    }
+                    return undefined;
+                } catch {
+                    return undefined;
+                } finally {
+                    controls.visible = controlsWasVisible;
+                    outlineSpace.visible = outlineWasVisible;
+                    editorGrid.grid.visible = gridWasVisible;
+                    renderer.render(scene, camera);
+                }
             },
             mode(value, snapped, nextSpace, steps) {
                 if (dragging) return;

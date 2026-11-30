@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSceneApi } from '../src/features/scene/api/scene-api.ts';
 import { aiPlanState, stageAiPlan } from '../src/features/scene/model/ai-proposal.ts';
-import { InteractionRuleSchema, SceneSchema } from '../src/shared/contracts/scene.schema.ts';
+import {
+    InteractionRuleSchema,
+    PageSettingsSchema,
+    SceneSchema,
+} from '../src/shared/contracts/scene.schema.ts';
 
 const page = { id: '11111111-1111-4111-8111-111111111111', revision: 2 };
 const scene = SceneSchema.parse({
@@ -143,5 +147,79 @@ test('moving an object updates every affected loop in the same application and U
     assert.deepEqual(
         removed.edit.rules.map(({ after }) => after.id),
         ['second-loop'],
+    );
+});
+
+test('chat sessions persist safely to sessionStorage and survive module reloads', async () => {
+    const store = new Map();
+    const originalStorage = globalThis.sessionStorage;
+    Object.defineProperty(globalThis, 'sessionStorage', {
+        configurable: true,
+        value: {
+            getItem: (key) => store.get(key) ?? null,
+            setItem: (key, value) => {
+                store.set(key, String(value));
+            },
+            removeItem: (key) => {
+                store.delete(key);
+            },
+        },
+    });
+    try {
+        const mod1 = await import(`../src/features/scene/model/ai-chat.ts?v=${Date.now()}-1`);
+        const sessionKey = 'bookaria:workflow-draft:u1:p1';
+        mod1.saveChat(sessionKey, {
+            input: 'Bản nháp giữ lại',
+            messages: [{ id: 'm1', role: 'user', content: 'Xin chào' }],
+        });
+        const mod2 = await import(`../src/features/scene/model/ai-chat.ts?v=${Date.now()}-2`);
+        const restored = mod2.readChat(sessionKey);
+        assert.equal(restored.input, 'Bản nháp giữ lại');
+        assert.equal(restored.messages.length, 1);
+        assert.equal(restored.messages[0].content, 'Xin chào');
+    } finally {
+        if (originalStorage === undefined) {
+            delete globalThis.sessionStorage;
+        } else {
+            Object.defineProperty(globalThis, 'sessionStorage', {
+                configurable: true,
+                value: originalStorage,
+            });
+        }
+    }
+});
+
+test('pageSettings and pageTitle plans track applied, undone and manual edit states', () => {
+    const bgmId = '11111111-1111-4111-8111-111111111111';
+    const baseSettings = PageSettingsSchema.parse({});
+    const current = { settings: baseSettings, title: 'Trang cũ' };
+    const plan = {
+        rules: [],
+        variables: [],
+        pageTitle: 'Khu rừng',
+        pageSettings: { lighting: 'warm', backgroundAudioAssetId: bgmId, backgroundLoop: false },
+    };
+    const staged = stageAiPlan(scene, [], plan, current);
+    assert.equal(staged.title, 'Khu rừng');
+    assert.deepEqual(staged.settings, {
+        ...baseSettings,
+        lighting: 'warm',
+        backgroundAudioAssetId: bgmId,
+        backgroundLoop: false,
+    });
+    assert.equal(
+        aiPlanState(staged.scene, staged.variables, staged.edit, {
+            settings: staged.settings,
+            title: staged.title,
+        }),
+        'applied',
+    );
+    assert.equal(aiPlanState(scene, [], staged.edit, current), 'undone');
+    assert.equal(
+        aiPlanState(staged.scene, staged.variables, staged.edit, {
+            settings: { ...staged.settings, lighting: 'cool' },
+            title: staged.title,
+        }),
+        'changed',
     );
 });

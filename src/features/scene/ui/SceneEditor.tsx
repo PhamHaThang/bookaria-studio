@@ -374,7 +374,7 @@ function SceneEditorContent({
         if (ids.length > 0) runOutsideSettings(select);
         else select();
     }
-    const sceneAssets = useSceneAssets(editor.draft, { ...page.assets, ...assets });
+    const sceneAssets = useSceneAssets(editor.draft, { ...page.assets, ...assets }, page.settings);
     const validation = useMemo(() => SceneSchema.safeParse(editor.draft), [editor.draft]);
     const validationIssue = validation.success ? undefined : validation.error.issues[0];
     const invalidObjectIndex =
@@ -1348,8 +1348,36 @@ function SceneEditorContent({
                             book={memoryBook}
                             variables={memoryBook.workflowVariables}
                             disabled={blocked || workflowInvalid || settingsDirty}
-                            onApply={(scene, rule, variables) => {
-                                bookDraft.setScene(page.id, scene, variables);
+                            getObjectBounds={() => commands.current.canvas?.getObjectBounds()}
+                            captureCanvas={() => commands.current.canvas?.captureSnapshot()}
+                            onApply={(scene, rule, variables, pagePatch) => {
+                                if (pagePatch?.assets) {
+                                    for (const asset of pagePatch.assets) {
+                                        bookDraft.registerAsset(asset);
+                                    }
+                                }
+                                if (
+                                    pagePatch &&
+                                    (pagePatch.settings || pagePatch.title !== undefined)
+                                ) {
+                                    bookDraft.patchPage(
+                                        page.id,
+                                        {
+                                            scene,
+                                            objectCount: scene.objects.length,
+                                            ...(pagePatch.settings
+                                                ? { settings: pagePatch.settings }
+                                                : {}),
+                                            ...(pagePatch.title !== undefined
+                                                ? { title: pagePatch.title }
+                                                : {}),
+                                        },
+                                        undefined,
+                                        variables,
+                                    );
+                                } else {
+                                    bookDraft.setScene(page.id, scene, variables);
+                                }
                                 interactionEditor.current?.selectAppliedRule(scene, rule);
                             }}
                         />

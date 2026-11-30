@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { AudioLines, Headphones, RotateCcw } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { errorMessage } from '@/shared/api/errors';
 import { CompleteAssetBodySchema } from '@/shared/contracts/api/assets.schema';
@@ -9,6 +9,7 @@ import {
     type NarrationOptions,
     NarrationOptionsSchema,
 } from '@/shared/contracts/api/narration.schema';
+import type { Asset } from '@/shared/contracts/dto.schema';
 import { Button } from '@/shared/ui/Button';
 import { LoadingToast } from '@/shared/ui/LoadingToast';
 import {
@@ -53,10 +54,18 @@ function pauseOnUnmount(audio: HTMLAudioElement | null) {
 
 export function NarrationGenerator({
     onSaved,
+    onCreated,
+    open: controlledOpen,
+    onOpenChange: setControlledOpen,
+    trigger,
     disabled = false,
     guardNavigation = true,
 }: {
     onSaved: () => void;
+    onCreated?: (asset: Asset | null) => void;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    trigger?: ReactNode | null;
     disabled?: boolean;
     guardNavigation?: boolean;
 }) {
@@ -64,7 +73,9 @@ export function NarrationGenerator({
     const generationErrorToastId = `${id}-generate-error`;
     const { user } = useAuth();
     const cache = useQueryClient();
-    const [open, setOpen] = useState(false);
+    const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+    const open = controlledOpen ?? uncontrolledOpen;
+    const setOpen = setControlledOpen ?? setUncontrolledOpen;
     const [text, setText] = useState('');
     const [name, setName] = useState('Lời đọc từ văn bản');
     const [voices, setVoices] = useState<{ id: string; name: string }[]>([]);
@@ -193,6 +204,7 @@ export function NarrationGenerator({
                     : 'Đã lưu âm thanh vào tài nguyên của bạn.',
             );
             onSaved();
+            onCreated?.(result.processing ? null : result.asset);
         } catch (cause) {
             if (!controller.signal.aborted) setError(errorMessage(cause));
         } finally {
@@ -234,12 +246,16 @@ export function NarrationGenerator({
     return (
         <>
             <Dialog open={open} onOpenChange={changeOpen}>
-                <DialogTrigger asChild>
-                    <Button type="button" variant="outline" disabled={disabled || busy}>
-                        <AudioLines data-icon="inline-start" />
-                        Tạo âm thanh
-                    </Button>
-                </DialogTrigger>
+                {trigger !== null && (
+                    <DialogTrigger asChild>
+                        {trigger ?? (
+                            <Button type="button" variant="outline" disabled={disabled || busy}>
+                                <AudioLines data-icon="inline-start" />
+                                Tạo âm thanh
+                            </Button>
+                        )}
+                    </DialogTrigger>
+                )}
                 <DialogContent
                     className="flex h-[min(780px,calc(100dvh-32px))] max-w-[min(1080px,calc(100vw-32px))] flex-col overflow-hidden p-0"
                     onPlayCapture={(event) => {

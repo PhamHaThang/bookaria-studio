@@ -62,6 +62,7 @@ export function createPagesApi(http: AxiosInstance) {
             const response = await http.post(
                 `/books/${IdSchema.parse(bookId)}/pages`,
                 AddPageBodySchema.parse(body),
+                { timeout: 120_000 },
             );
             expectStatus(response, 201);
             return readData(response, AddPageResultSchema);
@@ -95,6 +96,7 @@ export function createPagesApi(http: AxiosInstance) {
                 await http.put(
                     `/pages/${IdSchema.parse(pageId)}/image`,
                     ReplacePageImageBodySchema.parse(body),
+                    { timeout: 120_000 },
                 ),
                 ReplacePageImageResultSchema,
             );

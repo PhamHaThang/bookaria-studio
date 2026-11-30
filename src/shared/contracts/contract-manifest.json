@@ -7,7 +7,7 @@
     "api/auth.schema.ts": "7b227ba99c21fa7eb81f96cf6ed81cca477299d21706fb558ea514fecfd48b46",
     "api/book-draft.schema.ts": "f5a4783cdd336e6420da3d5de31ddf7bee6da51d1fee897dcd36f74f21799407",
     "api/books.schema.ts": "1f9eeadfea47188c0a12a59a0e1aa72dc42baf1f744121e922da74c1dba77303",
-    "api/interaction-ai.schema.ts": "484d300fc0dc5a2cb9e50f1ed42b974f9362b57d779df7891279a157a29a54b6",
+    "api/interaction-ai.schema.ts": "5140958c2ce91de66eda6348af89484b22de8a12336bed17e954d56cda0f81e4",
     "api/me.schema.ts": "09443bfa6b7363c9f115ab9fa04acdd7176a8190dc395ae4831cdb55bf43cfe6",
     "api/narration.schema.ts": "a3d36d26fcf8c33a5b39e31877ad273c815c93324491850375a76fd00a7cffc3",
     "api/pages.schema.ts": "56849a3a39b9dbe3d41b0bb18dabfa8e15aa101e38f3d141d4c3ea1a685c78d0",

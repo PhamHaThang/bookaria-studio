@@ -344,7 +344,10 @@ export class BookDraftStore {
         this.loads.set(id, load);
         return request;
     }
-    registerAsset(asset: Asset, temporaryImage = false) {
+    registerAsset(
+        asset: Pick<Asset, 'id' | 'type' | 'url' | 'thumbnailUrl' | 'meta'>,
+        temporaryImage = false,
+    ) {
         this.assets = {
             ...this.assets,
             [asset.id]: {

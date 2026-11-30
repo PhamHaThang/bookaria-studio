@@ -1,12 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     ArrowUp,
     AtSign,
+    AudioLines,
     Box,
     Check,
     ChevronDown,
     ChevronRight,
     CircleHelp,
+    Eye,
+    EyeOff,
     Image,
     Maximize2,
     Minimize2,
@@ -15,6 +18,7 @@ import {
     NotepadText,
     Play,
     Plus,
+    RotateCcw,
     Search,
     Square,
     Tag,
@@ -42,6 +46,7 @@ import { createPortal } from 'react-dom';
 import { apiClient } from '@/shared/api/client';
 import { errorMessage } from '@/shared/api/errors';
 import type {
+    AiChoiceAsset,
     InteractionAiPlan,
     InteractionAiResult,
 } from '@/shared/contracts/api/interaction-ai.schema';
@@ -50,6 +55,7 @@ import type { Asset, BookDetail, Page } from '@/shared/contracts/dto.schema';
 import { pageWidthMm } from '@/shared/contracts/marker.schema';
 import type {
     InteractionRule,
+    PageSettings,
     Scene,
     SceneObject,
     WorkflowVariable,
@@ -124,6 +130,7 @@ import {
 import { Separator } from '@/shared/ui/primitives/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip';
 import { assetsApi, assetTypeLabels } from '../../assets';
+import { NarrationGenerator } from '../../assets/ui/NarrationGenerator';
 import { useAuth } from '../../auth';
 import { createSceneApi } from '../api/scene-api';
 import {
@@ -139,6 +146,7 @@ import { aiPlanState, proposalSnapshot, stageAiPlan } from '../model/ai-proposal
 import { ruleTriggerLabel } from '../model/interaction-scope';
 import { actionSummary, objectName } from '../model/interaction-templates';
 import { sceneObjectLabel, searchable } from '../model/object-list';
+import { AssetMediaPreview } from './AssetMediaPreview';
 import { AssistantActivity, type AssistantActivityHandle } from './AssistantActivity';
 import { AssistantLauncher, type LauncherReaction } from './AssistantLauncher';
 import { AssistantTurn } from './AssistantTurn';
@@ -155,6 +163,109 @@ const referenceIcons = {
     hotspot: MousePointer2,
 };
 const libraryIcons = { MODEL: Box, IMAGE: Image, VIDEO: Video, AUDIO: Volume2 };
+type AssistantAssetPatch = Pick<Asset, 'id' | 'type' | 'url' | 'thumbnailUrl' | 'meta'>;
+
+function collectRememberedChoiceAssets(messages: ChatMessage[]): Map<string, AiChoiceAsset> {
+    const map = new Map<string, AiChoiceAsset>();
+    for (const message of messages) {
+        const list =
+            message.result && 'choiceAssets' in message.result
+                ? message.result.choiceAssets
+                : undefined;
+        if (!list?.length) continue;
+        for (const item of list) map.set(item.id, item);
+    }
+    return map;
+}
+
+function canPreviewChoiceAsset(asset: AiChoiceAsset): boolean {
+    return Boolean(asset.url || asset.thumbnailUrl);
+}
+
+function ChoiceAssetCards({
+    assets,
+    canPick,
+    disabled,
+    onPick,
+    onPreview,
+}: {
+    assets: AiChoiceAsset[];
+    canPick: boolean;
+    disabled: boolean;
+    onPick: (asset: AiChoiceAsset) => void;
+    onPreview: (asset: AiChoiceAsset) => void;
+}) {
+    return (
+        <div className="grid grid-cols-2 gap-2 max-[340px]:grid-cols-1">
+            {assets.map((asset) => {
+                const Icon = libraryIcons[asset.type];
+                const thumb = asset.thumbnailUrl || (asset.type === 'IMAGE' ? asset.url : null);
+                const previewable = canPreviewChoiceAsset(asset);
+                return (
+                    <div
+                        key={asset.id}
+                        className="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
+                    >
+                        <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted/60">
+                            {thumb ? (
+                                <img
+                                    src={thumb}
+                                    alt={asset.name}
+                                    loading="lazy"
+                                    className="size-full object-cover"
+                                />
+                            ) : (
+                                <Icon className="size-7 text-muted-foreground" aria-hidden="true" />
+                            )}
+                            <Badge
+                                variant="secondary"
+                                className="absolute top-1.5 left-1.5 px-1.5 py-0 text-[10px] leading-4 backdrop-blur-xs"
+                            >
+                                {assetTypeLabels[asset.type]}
+                            </Badge>
+                        </div>
+                        <div className="flex flex-1 flex-col gap-2 p-2">
+                            <p
+                                className="m-0 line-clamp-2 font-medium text-foreground text-xs leading-snug"
+                                title={asset.name}
+                            >
+                                {asset.name}
+                            </p>
+                            {(previewable || canPick) && (
+                                <div className="mt-auto flex items-center gap-1.5">
+                                    {previewable && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="xs"
+                                            aria-label={`Xem ${asset.name}`}
+                                            onClick={() => onPreview(asset)}
+                                        >
+                                            <Eye className="size-3.5" />
+                                            Xem
+                                        </Button>
+                                    )}
+                                    {canPick && (
+                                        <Button
+                                            type="button"
+                                            size="xs"
+                                            className="flex-1"
+                                            disabled={disabled}
+                                            aria-label={`Chọn ${asset.name}`}
+                                            onClick={() => onPick(asset)}
+                                        >
+                                            Chọn
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
 
 function ReferenceHighlights({
     input,
@@ -195,6 +306,74 @@ function ReferenceHighlights({
 function resultPlan(result?: InteractionAiResult): InteractionAiPlan | undefined {
     if (result?.status === 'edit_plan') return result.plan;
     if (result?.status === 'proposal') return { rules: [{ rule: result.rule }], variables: [] };
+}
+
+function isVisionEnabled(
+    targetRuleId: string | undefined,
+    visionBySurface: ChatSession['visionBySurface'],
+    surface: 'design' | 'interactions',
+) {
+    return !targetRuleId && (visionBySurface?.[surface] ?? false);
+}
+
+const lightingLabels: Record<PageSettings['lighting'], string> = {
+    neutral: 'Trung tính',
+    warm: 'Ấm',
+    cool: 'Lạnh',
+};
+
+function summarizePlanForHistory(
+    result: InteractionAiResult,
+    objects: SceneObject[],
+): string | undefined {
+    const plan = resultPlan(result);
+    if (!plan) return undefined;
+    const parts: string[] = [];
+    if (plan.pageTitle !== undefined) {
+        parts.push(`tiêu đề trang: ${plan.pageTitle || 'trống'}`);
+    }
+    if (plan.pageSettings) {
+        const settingsParts = [
+            plan.pageSettings.lighting && `ánh sáng ${lightingLabels[plan.pageSettings.lighting]}`,
+            plan.pageSettings.backgroundAudioAssetId !== undefined &&
+                (plan.pageSettings.backgroundAudioAssetId ? 'đặt âm thanh nền' : 'bỏ âm thanh nền'),
+            plan.pageSettings.backgroundLoop !== undefined &&
+                `lặp nền ${plan.pageSettings.backgroundLoop ? 'bật' : 'tắt'}`,
+            plan.pageSettings.narrationAssetId !== undefined &&
+                (plan.pageSettings.narrationAssetId ? 'đặt lời thuyết minh' : 'bỏ thuyết minh'),
+        ].filter(Boolean);
+        if (settingsParts.length) parts.push(`thiết lập trang: ${settingsParts.join(', ')}`);
+    }
+    if (plan.objectAdds?.length) {
+        parts.push(`thêm đối tượng: ${plan.objectAdds.map((obj) => objectName(obj)).join(', ')}`);
+    }
+    if (plan.objectEdits?.length) {
+        parts.push(
+            `sửa đối tượng: ${plan.objectEdits
+                .map(({ objectId, name }) => {
+                    const current = objects.find((item) => item.id === objectId);
+                    return name ?? (current ? objectName(current) : objectId);
+                })
+                .join(', ')}`,
+        );
+    }
+    if (plan.removeObjectIds?.length) parts.push(`xóa ${plan.removeObjectIds.length} đối tượng`);
+    if (plan.rules.length) {
+        const previewObjects = [...objects, ...(plan.objectAdds ?? [])];
+        parts.push(
+            `luồng: ${plan.rules
+                .map(
+                    ({ rule, replaceId }) =>
+                        `${replaceId ? 'cập nhật' : 'thêm'} "${rule.name}" (${rule.actions.map((a) => actionSummary(a, previewObjects)).join(' -> ')})`,
+                )
+                .join('; ')}`,
+        );
+    }
+    if (plan.removeRuleIds?.length) parts.push(`xóa ${plan.removeRuleIds.length} luồng`);
+    if (plan.variables.length) {
+        parts.push(`biến: ${plan.variables.map((v) => v.key).join(', ')}`);
+    }
+    return `Đã đề xuất (${parts.join(' | ')})`.slice(0, 800);
 }
 
 function RemovedItems({
@@ -296,6 +475,8 @@ function PlanDetails({
     beforeObjects,
     beforeRules,
     libraryAssets,
+    assets,
+    page,
     widthMm,
 }: {
     plan: InteractionAiPlan;
@@ -304,11 +485,82 @@ function PlanDetails({
     beforeObjects?: SceneObject[];
     beforeRules?: InteractionRule[];
     libraryAssets: Map<string, Asset>;
+    assets: Record<string, AssetRef>;
+    page: Page;
     widthMm: number;
 }) {
     const objects = [...scene.objects, ...(plan.objectAdds ?? [])];
+    const audioName = (id: string | null | undefined) => {
+        if (id === undefined) return undefined;
+        if (id === null) return 'Không chọn';
+        return (
+            libraryAssets.get(id)?.name ??
+            scene.objects.find((object) => 'assetId' in object && object.assetId === id)?.name ??
+            (assets[id] ? 'Âm thanh đã chọn' : 'Âm thanh')
+        );
+    };
+    const pageRows = [
+        plan.pageTitle !== undefined
+            ? ['Tiêu đề trang', page.title || 'Chưa đặt', plan.pageTitle || 'Chưa đặt']
+            : null,
+        plan.pageSettings?.lighting
+            ? [
+                  'Ánh sáng trang',
+                  lightingLabels[page.settings.lighting],
+                  lightingLabels[plan.pageSettings.lighting],
+              ]
+            : null,
+        plan.pageSettings?.backgroundAudioAssetId !== undefined
+            ? [
+                  'Âm thanh nền trang',
+                  audioName(page.settings.backgroundAudioAssetId),
+                  plan.pageSettings.backgroundAudioAssetId === null
+                      ? 'Bỏ âm thanh nền'
+                      : audioName(plan.pageSettings.backgroundAudioAssetId),
+              ]
+            : null,
+        plan.pageSettings?.backgroundLoop !== undefined
+            ? [
+                  'Lặp âm thanh nền',
+                  page.settings.backgroundLoop ? 'Bật' : 'Tắt',
+                  plan.pageSettings.backgroundLoop ? 'Bật' : 'Tắt',
+              ]
+            : null,
+        plan.pageSettings?.narrationAssetId !== undefined
+            ? [
+                  'Lời thuyết minh trang',
+                  audioName(page.settings.narrationAssetId),
+                  plan.pageSettings.narrationAssetId === null
+                      ? 'Bỏ lời thuyết minh'
+                      : audioName(plan.pageSettings.narrationAssetId),
+              ]
+            : null,
+    ].filter((row): row is [string, string | undefined, string | undefined] => row !== null);
     return (
         <div className="flex flex-col gap-3">
+            {pageRows.length > 0 && (
+                <div className="rounded-lg bg-muted/50 px-3 py-2.5">
+                    <p className="m-0 font-medium">Thiết lập trang</p>
+                    <dl className="mt-2 mb-0 grid gap-2 text-xs [overflow-wrap:anywhere]">
+                        {pageRows.map(([label, from, to]) => (
+                            <div key={label}>
+                                <dt className="text-muted-foreground">{label}</dt>
+                                <dd className="m-0">
+                                    {from && from !== to && (
+                                        <span className="text-muted-foreground">
+                                            <span className="sr-only">Trước: </span>
+                                            {from}
+                                            <span aria-hidden="true"> → </span>
+                                            <span className="sr-only">Sau: </span>
+                                        </span>
+                                    )}
+                                    <span className="font-medium">{to || 'Trống'}</span>
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                </div>
+            )}
             {!!plan.objectAdds?.length && (
                 <div className="rounded-lg bg-muted/50 px-3 py-2.5">
                     <p className="m-0 font-medium">Thêm vào trang</p>
@@ -586,6 +838,12 @@ function PlanDetails({
                         <p className="mt-2 mb-1 text-muted-foreground text-xs">
                             {ruleTriggerLabel(rule, objects, [...variables, ...plan.variables])}
                         </p>
+                        {!prior && rule.movementLoop && (
+                            <p className="my-1 text-muted-foreground text-xs">
+                                Lặp vô hạn · nghỉ{' '}
+                                {(rule.movementLoop.pauseMs / 1000).toLocaleString('vi-VN')} giây
+                            </p>
+                        )}
                         {!!changed?.length && (
                             <p className="my-1 text-xs">Thay đổi · {changed.join(', ')}</p>
                         )}
@@ -686,6 +944,14 @@ export function SceneAssistant({
     );
 }
 
+function messageSlotId(messages: ChatMessage[], index: number) {
+    const message = messages[index];
+    if (!message) return undefined;
+    if (message.id === 'notice' && messages[index - 1]?.role !== 'user') return 'notice';
+    if (message.role === 'user') return message.id;
+    return `reply-${messages[index - 1]?.id ?? message.id}`;
+}
+
 function FollowLatestMessage({ messageId }: { messageId: string | undefined }) {
     const { scrollToEnd } = useMessageScroller();
     useEffect(() => {
@@ -709,6 +975,8 @@ function AssistantChat({
     disabled,
     open,
     sessionKey,
+    getObjectBounds,
+    captureCanvas,
     onClose,
     onApply,
     onReaction,
@@ -722,10 +990,22 @@ function AssistantChat({
     disabled: boolean;
     open: boolean;
     sessionKey: string;
+    getObjectBounds?: () => Record<string, [number, number, number]> | undefined;
+    captureCanvas?: () => string | undefined;
     onClose: () => void;
-    onApply: (scene: Scene, rule: InteractionRule | null, variables: WorkflowVariable[]) => void;
+    onApply: (
+        scene: Scene,
+        rule: InteractionRule | null,
+        variables: WorkflowVariable[],
+        pagePatch?: {
+            settings?: PageSettings;
+            title?: string | null;
+            assets?: AssistantAssetPatch[];
+        },
+    ) => void;
     onReaction: (state: LauncherReaction['state']) => void;
 }) {
+    const queryClient = useQueryClient();
     const [session, setSession] = useState<ChatSession>(() => readChat(sessionKey));
     const latestSession = useRef(session);
     const [pending, setPending] = useState(false);
@@ -733,12 +1013,16 @@ function AssistantChat({
     const [freshReply, setFreshReply] = useState<string>();
     const [error, setError] = useState('');
     const [confirmRemoval, setConfirmRemoval] = useState<string>();
+    const [narrationOpen, setNarrationOpen] = useState(false);
+    const [previewAsset, setPreviewAsset] = useState<AiChoiceAsset | null>(null);
     const [preview, setPreview] = useState<{
         scene: Scene;
+        page: Page;
         mode: 'layout' | 'page' | 'rule';
         rule?: InteractionRule;
         variables: WorkflowVariable[];
         snapshot: string;
+        feedbackError?: string;
     } | null>(null);
     const request = useRef<AbortController | null>(null);
     const pendingBefore = useRef<ChatSession | null>(null);
@@ -784,16 +1068,33 @@ function AssistantChat({
     }, [pickerOpen, positionPicker]);
     const { id: pageId, revision } = page;
     const widthMm = pageWidthMm(book.pageFormat, book.pageWidthMm);
+    const pageState = useMemo(
+        () => ({ settings: page.settings, title: page.title ?? null }),
+        [page.settings, page.title],
+    );
     const { targetRuleId, targetObjectId } = session;
+    const visionEnabled = isVisionEnabled(targetRuleId, session.visionBySurface, surface);
     const signature = useMemo(
         () =>
             proposalSnapshot({ id: pageId, revision }, scene, assets, {
                 variables,
                 pages: book.pages,
+                pageSettings: pageState.settings,
+                pageTitle: pageState.title,
                 targetRuleId,
                 targetObjectId,
             }),
-        [pageId, revision, scene, assets, variables, book.pages, targetRuleId, targetObjectId],
+        [
+            pageId,
+            revision,
+            scene,
+            assets,
+            variables,
+            book.pages,
+            pageState,
+            targetRuleId,
+            targetObjectId,
+        ],
     );
     const currentScene = useRef({ scene, signature });
     currentScene.current = { scene, signature };
@@ -835,6 +1136,7 @@ function AssistantChat({
         else {
             cancel();
             setPreview(null);
+            setPreviewAsset(null);
             setConfirmRemoval(undefined);
             setPickerOpen(false);
             setPickerQuery('');
@@ -858,8 +1160,9 @@ function AssistantChat({
         plan?.objectAdds?.length ||
         plan?.removeObjectIds?.length
     );
+    const hasPageEdits = Boolean(plan?.pageSettings || plan?.pageTitle !== undefined);
     const removalCount = (plan?.removeObjectIds?.length ?? 0) + (plan?.removeRuleIds?.length ?? 0);
-    const editingProposal = hasObjectEdits || !!removalCount;
+    const editingProposal = hasObjectEdits || hasPageEdits || !!removalCount;
     const objectCount =
         (plan?.objectEdits?.length ?? 0) +
         (plan?.objectAdds?.length ?? 0) +
@@ -870,21 +1173,30 @@ function AssistantChat({
               ['rule', 'Thử riêng luồng'],
               ['page', 'Thử cả trang'],
           ] as const)
-        : hasObjectEdits && plan?.rules.length
+        : (hasObjectEdits || hasPageEdits) && plan?.rules.length
           ? ([
                 ['layout', 'Bố cục ban đầu'],
                 ['page', 'Chạy tương tác'],
             ] as const)
-          : [];
+          : hasPageEdits &&
+              (plan?.pageSettings?.backgroundAudioAssetId || plan?.pageSettings?.narrationAssetId)
+            ? ([
+                  ['layout', 'Ánh sáng & bố cục'],
+                  ['page', 'Nghe thử trang'],
+              ] as const)
+            : [];
     const proposal =
         proposalMessage?.result?.status === 'proposal' ? proposalMessage.result.rule : undefined;
     const stale = !!proposalMessage && proposalMessage.snapshot !== signature;
     const appliedEdit = proposalMessage?.application;
     const appliedMessage = !!appliedEdit;
-    const applicationState = appliedEdit ? aiPlanState(scene, variables, appliedEdit) : undefined;
+    const applicationState = appliedEdit
+        ? aiPlanState(scene, variables, appliedEdit, pageState)
+        : undefined;
     const lastApplied = session.messages.findLast(
         (message) =>
-            message.application && aiPlanState(scene, variables, message.application) !== 'undone',
+            message.application &&
+            aiPlanState(scene, variables, message.application, pageState) !== 'undone',
     );
     const legacyTarget =
         proposal && lastApplied?.result?.status === 'proposal'
@@ -951,7 +1263,12 @@ function AssistantChat({
             .map(([id, asset], index) => {
                 const label =
                     scene.objects.find((object) => 'assetId' in object && object.assetId === id)
-                        ?.name || `Âm thanh ${index + 1}`;
+                        ?.name ||
+                    (page.settings.narrationAssetId === id
+                        ? 'Lời thuyết minh trang'
+                        : page.settings.backgroundAudioAssetId === id
+                          ? 'Âm thanh nền trang'
+                          : `Âm thanh ${index + 1}`);
                 return {
                     key: `audio:${id}`,
                     label,
@@ -1011,11 +1328,13 @@ function AssistantChat({
         );
         setPickerOpen(true);
     }
-    function selectReference(key: string) {
+    function insertReference(
+        choice: Pick<(typeof choices)[number], 'key' | 'id' | 'mention' | 'kind'>,
+        createdAsset?: Asset,
+    ) {
         const active = latestSession.current;
-        const choice = choices.find((item) => item.key === key);
         const replacing = replacingReference.current;
-        if (!choice || (!replacing && (active.references?.length ?? 0) >= 4)) return;
+        if (!replacing && (active.references?.length ?? 0) >= 4) return;
         let start = replacing?.start ?? composer.current?.selectionStart ?? active.input.length;
         const end = replacing?.end ?? composer.current?.selectionEnd ?? start;
         if (start === end && active.input[start - 1] === '@') start--;
@@ -1030,11 +1349,14 @@ function AssistantChat({
         }
         const mentionStart = start + prefix.length;
         const mentionEnd = mentionStart + mention.length;
-        const asset = libraryAssets.get(choice.id);
+        const asset = createdAsset ?? libraryAssets.get(choice.id);
         mentionCaret.current = mentionEnd + (suffix || nextCharacter === ' ' ? 1 : 0);
         update({
             ...next,
-            references: [...next.references, { key, start: mentionStart, end: mentionEnd }],
+            references: [
+                ...next.references,
+                { key: choice.key, start: mentionStart, end: mentionEnd },
+            ],
             libraryAssets:
                 choice.kind === 'asset' && asset
                     ? [
@@ -1048,7 +1370,12 @@ function AssistantChat({
         setPickerQuery('');
         replacingReference.current = undefined;
     }
-    async function send(text = latestSession.current.input) {
+    function selectReference(key: string) {
+        const choice = choices.find((item) => item.key === key);
+        if (!choice) return;
+        insertReference(choice);
+    }
+    async function send(text = latestSession.current.input, pickedAsset?: AiChoiceAsset) {
         const before = latestSession.current;
         if (request.current || disabled || missingTarget || !text.trim()) return;
         const currentPlan =
@@ -1058,8 +1385,17 @@ function AssistantChat({
                 text === before.input &&
                 before.references?.some((reference) => reference.key === choice.key),
         );
-        const wireContent = selected.length
-            ? `${text.trim()}\nTham chiếu tác giả chọn: ${JSON.stringify(selected.map(({ id, mention, kind }) => ({ id, name: mention, kind })))}`
+        const rememberedChoiceAssets = collectRememberedChoiceAssets(before.messages);
+        if (pickedAsset) rememberedChoiceAssets.set(pickedAsset.id, pickedAsset);
+        const wireRefs = [
+            ...selected.map(({ id, mention, kind }) => ({ id, name: mention, kind })),
+            ...(pickedAsset &&
+            !selected.some((choice) => choice.kind === 'asset' && choice.id === pickedAsset.id)
+                ? [{ id: pickedAsset.id, name: pickedAsset.name, kind: 'asset' as const }]
+                : []),
+        ];
+        const wireContent = wireRefs.length
+            ? `${text.trim()}\nTham chiếu tác giả chọn: ${JSON.stringify(wireRefs)}`
             : text.trim();
         if (wireContent.length > 2000) {
             setError('Nội dung quá dài. Hãy rút gọn yêu cầu hoặc chọn ít đối tượng hơn.');
@@ -1072,6 +1408,7 @@ function AssistantChat({
         setPending(true);
         setError('');
         setPreview(null);
+        setPreviewAsset(null);
         const previous = before.messages.at(-1);
         const resending =
             previous?.role === 'user' &&
@@ -1090,6 +1427,12 @@ function AssistantChat({
         };
         update({ ...before, messages: [...history, userMessage] });
         try {
+            const sendVision = isVisionEnabled(
+                before.targetRuleId,
+                before.visionBySurface,
+                surface,
+            );
+            const canvasSnapshot = sendVision ? captureCanvas?.() : undefined;
             const result = await api.propose(
                 page.id,
                 {
@@ -1109,17 +1452,44 @@ function AssistantChat({
                         currentPlan,
                         selectedRuleId: before.targetRuleId,
                         selectedObjectId: before.targetObjectId,
-                        assetIds: before.libraryAssets
-                            ?.filter(
-                                ({ id }) =>
-                                    selected.some(
-                                        (choice) => choice.kind === 'asset' && choice.id === id,
-                                    ) ||
-                                    before.messages.some((message) =>
-                                        message.wireContent?.includes(id),
-                                    ),
-                            )
-                            .map(({ id }) => id),
+                        pageSettings: page.settings,
+                        pageTitle: page.title ?? null,
+                        vision: sendVision ? 'auto' : 'off',
+                        ...(canvasSnapshot ? { canvasSnapshot } : {}),
+                        ...(() => {
+                            const bounds = getObjectBounds?.();
+                            return bounds && Object.keys(bounds).length
+                                ? { objectBounds: bounds }
+                                : {};
+                        })(),
+                        assetIds: (() => {
+                            const referencedIds = Array.from(
+                                new Set([
+                                    ...(before.libraryAssets ?? [])
+                                        .filter(
+                                            ({ id }) =>
+                                                selected.some(
+                                                    (choice) =>
+                                                        choice.kind === 'asset' && choice.id === id,
+                                                ) ||
+                                                before.messages.some((message) =>
+                                                    message.wireContent?.includes(id),
+                                                ),
+                                        )
+                                        .map(({ id }) => id),
+                                    ...Array.from(rememberedChoiceAssets.values())
+                                        .filter(
+                                            ({ id }) =>
+                                                id === pickedAsset?.id ||
+                                                before.messages.some((message) =>
+                                                    message.wireContent?.includes(id),
+                                                ),
+                                        )
+                                        .map(({ id }) => id),
+                                ]),
+                            ).slice(0, 16);
+                            return referencedIds.length ? referencedIds : undefined;
+                        })(),
                     },
                     ...(proposal && currentPlan
                         ? {
@@ -1145,6 +1515,7 @@ function AssistantChat({
                         ? 'Đã cập nhật đề xuất. Bạn có thể xem thử trước khi áp dụng.'
                         : 'Bạn có thể xem thử đề xuất hoặc nhắn tiếp để chỉnh lại.'
                     : result.message;
+            const assistantWire = summarizePlanForHistory(result, scene.objects);
             update({
                 ...before,
                 input: '',
@@ -1156,6 +1527,7 @@ function AssistantChat({
                         id: replyId,
                         role: 'assistant',
                         content,
+                        ...(assistantWire ? { wireContent: assistantWire } : {}),
                         result,
                         snapshot: signature,
                         targetRuleId: before.targetRuleId,
@@ -1215,20 +1587,88 @@ function AssistantChat({
                 proposal && legacyTarget
                     ? { ...plan, rules: [{ rule: proposal, replaceId: legacyTarget }] }
                     : plan,
+                pageState,
             );
+            const isAssetUsed = (assetId: string) => {
+                const usedInScene = next.scene.objects.some(
+                    (item) =>
+                        ('assetId' in item && item.assetId === assetId) ||
+                        ('presentation' in item &&
+                            item.presentation?.kind === 'screen' &&
+                            item.presentation.imageAssetId === assetId),
+                );
+                const usedInRules = next.scene.interactions.some((rule) =>
+                    rule.actions.some(
+                        (action) => 'assetId' in action && action.assetId === assetId,
+                    ),
+                );
+                const usedInSettings =
+                    next.settings?.backgroundAudioAssetId === assetId ||
+                    next.settings?.narrationAssetId === assetId;
+                return usedInScene || usedInRules || usedInSettings;
+            };
+            const appliedAssets: AssistantAssetPatch[] = [
+                ...Array.from(libraryAssets.values()).filter((asset) => isAssetUsed(asset.id)),
+                ...Array.from(collectRememberedChoiceAssets(active.messages).values())
+                    .filter(
+                        (choiceAsset) =>
+                            !libraryAssets.has(choiceAsset.id) &&
+                            !page.assets[choiceAsset.id] &&
+                            Boolean(choiceAsset.url) &&
+                            isAssetUsed(choiceAsset.id),
+                    )
+                    .map(
+                        (choiceAsset): AssistantAssetPatch => ({
+                            id: choiceAsset.id,
+                            type: choiceAsset.type,
+                            url: choiceAsset.url as string,
+                            thumbnailUrl: choiceAsset.thumbnailUrl ?? null,
+                            meta: {},
+                        }),
+                    ),
+            ];
             const rule = plan.rules.length ? (next.edit.rules[0]?.after ?? null) : null;
             const singleRule = !editingProposal && ruleCount === 1 ? rule : null;
+            const previewPage: Page = {
+                ...page,
+                ...(next.settings ? { settings: next.settings } : {}),
+                ...(next.title !== undefined ? { title: next.title } : {}),
+                assets: {
+                    ...page.assets,
+                    ...Object.fromEntries(
+                        appliedAssets.map((asset) => [
+                            asset.id,
+                            {
+                                type: asset.type,
+                                url: asset.url,
+                                thumbnailUrl: asset.thumbnailUrl,
+                                meta: asset.meta,
+                            },
+                        ]),
+                    ),
+                },
+            };
             if (test)
                 setPreview({
                     scene: next.scene,
-                    mode: hasObjectEdits ? 'layout' : singleRule ? 'rule' : 'page',
+                    page: previewPage,
+                    mode:
+                        hasObjectEdits || (hasPageEdits && !ruleCount)
+                            ? 'layout'
+                            : singleRule
+                              ? 'rule'
+                              : 'page',
                     ...(singleRule ? { rule: singleRule } : {}),
                     variables: next.variables,
                     snapshot: signature,
                 });
             else {
                 accepting.current = true;
-                onApply(next.scene, rule, next.variables);
+                onApply(next.scene, rule, next.variables, {
+                    ...(next.settings ? { settings: next.settings } : {}),
+                    ...(next.title !== undefined ? { title: next.title } : {}),
+                    ...(appliedAssets.length ? { assets: appliedAssets } : {}),
+                });
                 onReaction('success');
                 update({
                     ...active,
@@ -1260,6 +1700,7 @@ function AssistantChat({
     function fresh() {
         cancel();
         setPreview(null);
+        setPreviewAsset(null);
         setConfirmRemoval(undefined);
         setError('');
         setPickerOpen(false);
@@ -1284,6 +1725,14 @@ function AssistantChat({
                     : []),
                 ...(surface === 'design'
                     ? [
+                          ...(visionEnabled
+                              ? [
+                                    {
+                                        label: 'Gợi ý thiết kế trang',
+                                        input: 'Nhìn ảnh trang sách và bố cục hiện tại, gợi ý giúp tôi 2–3 phương án thiết kế (vị trí, màu sắc, ánh sáng và tương tác) phù hợp nhất.',
+                                    },
+                                ]
+                              : []),
                           {
                               label: 'Thêm từ thư viện',
                               input: 'Thêm @ vào giữa trang.',
@@ -1292,6 +1741,10 @@ function AssistantChat({
                           {
                               label: 'Thêm văn bản',
                               input: 'Thêm văn bản “Khám phá thế giới AR” vào giữa trang.',
+                          },
+                          {
+                              label: 'Thiết lập không gian trang',
+                              input: 'Đổi ánh sáng trang sang tông ấm và đặt tiêu đề trang phù hợp.',
                           },
                       ]
                     : []),
@@ -1309,6 +1762,16 @@ function AssistantChat({
                               label: 'Chạm để hiện thông tin',
                               input: 'Khi chạm vào đối tượng, hiện thẻ thông tin.',
                           },
+                          ...(scene.objects.some(
+                              (object) => object.type === 'model' && !object.locked,
+                          )
+                              ? [
+                                    {
+                                        label: 'Chuyển động lặp vô hạn',
+                                        input: 'Khi vào trang, cho @ di chuyển qua lại nhẹ và bật Lặp vô hạn.',
+                                    },
+                                ]
+                              : []),
                           {
                               label: 'Tạo câu hỏi có điểm',
                               input: 'Khi vào trang, hỏi “Mặt Trời mọc ở hướng nào?” với hai đáp án “Đông” và “Tây”. Đáp án đúng là “Đông”. Nếu trả lời đúng, cộng 1 điểm.',
@@ -1385,7 +1848,9 @@ function AssistantChat({
             <Separator />
             <div className="min-h-0 flex-1">
                 <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-                    <FollowLatestMessage messageId={chatMessages.at(-1)?.id} />
+                    <FollowLatestMessage
+                        messageId={messageSlotId(chatMessages, chatMessages.length - 1)}
+                    />
                     <MessageScroller>
                         <MessageScrollerViewport aria-label="Lịch sử trao đổi">
                             <MessageScrollerContent aria-busy={pending} className="gap-5 px-3 py-4">
@@ -1459,12 +1924,7 @@ function AssistantChat({
                                     const isUser = message.role === 'user';
                                     const isPending = message.id === 'pending';
                                     const isNotice = message.id === 'notice';
-                                    const slotId =
-                                        isNotice && chatMessages[index - 1]?.role !== 'user'
-                                            ? 'notice'
-                                            : isUser
-                                              ? message.id
-                                              : `reply-${chatMessages[index - 1]?.id ?? message.id}`;
+                                    const slotId = messageSlotId(chatMessages, index) ?? message.id;
                                     return (
                                         <MessageScrollerItem
                                             key={slotId}
@@ -1559,6 +2019,8 @@ function AssistantChat({
                                                                             </CardTitle>
                                                                             <CardDescription>
                                                                                 {[
+                                                                                    hasPageEdits &&
+                                                                                        'thiết lập trang',
                                                                                     objectCount >
                                                                                         0 &&
                                                                                         `${objectCount} đối tượng`,
@@ -1593,6 +2055,8 @@ function AssistantChat({
                                                                                     libraryAssets={
                                                                                         libraryAssets
                                                                                     }
+                                                                                    assets={assets}
+                                                                                    page={page}
                                                                                     widthMm={
                                                                                         widthMm
                                                                                     }
@@ -1684,7 +2148,8 @@ function AssistantChat({
                                                                                         }
                                                                                     >
                                                                                         <Play data-icon="inline-start" />
-                                                                                        {hasObjectEdits
+                                                                                        {hasObjectEdits ||
+                                                                                        hasPageEdits
                                                                                             ? 'Xem thử'
                                                                                             : 'Chạy thử'}
                                                                                     </Button>
@@ -1730,7 +2195,7 @@ function AssistantChat({
                                                                         <summary className="cursor-pointer text-muted-foreground text-xs">
                                                                             Xem đề xuất trước
                                                                             {message.application &&
-                                                                                ` · ${aiPlanState(scene, variables, message.application) === 'undone' ? 'Đã hoàn tác' : 'Đã áp dụng'}`}
+                                                                                ` · ${aiPlanState(scene, variables, message.application, pageState) === 'undone' ? 'Đã hoàn tác' : 'Đã áp dụng'}`}
                                                                         </summary>
                                                                         <PlanDetails
                                                                             plan={archived}
@@ -1739,40 +2204,122 @@ function AssistantChat({
                                                                             libraryAssets={
                                                                                 libraryAssets
                                                                             }
+                                                                            assets={assets}
+                                                                            page={page}
                                                                             widthMm={widthMm}
                                                                         />
                                                                     </details>
                                                                 )}
-                                                            {message.id === last?.id &&
-                                                            message.result &&
-                                                            message.result.status !== 'proposal' &&
-                                                            message.result.status !== 'edit_plan' &&
-                                                            'choices' in message.result &&
-                                                            message.result.choices?.length ? (
-                                                                <div className="flex flex-wrap gap-2">
-                                                                    {message.result.choices.map(
-                                                                        (choice) => (
-                                                                            <Button
-                                                                                key={choice}
-                                                                                variant="outline"
-                                                                                size="sm"
-                                                                                className="h-auto min-h-8 whitespace-normal text-left"
+                                                            {(() => {
+                                                                const resultData = message.result;
+                                                                if (
+                                                                    !resultData ||
+                                                                    resultData.status ===
+                                                                        'proposal' ||
+                                                                    resultData.status ===
+                                                                        'edit_plan'
+                                                                ) {
+                                                                    return null;
+                                                                }
+                                                                const choiceAssets =
+                                                                    'choiceAssets' in resultData
+                                                                        ? (resultData.choiceAssets ??
+                                                                          [])
+                                                                        : [];
+                                                                const matchedChoices = new Set(
+                                                                    choiceAssets
+                                                                        .map((item) =>
+                                                                            item.choice
+                                                                                ?.trim()
+                                                                                .toLowerCase(),
+                                                                        )
+                                                                        .filter(
+                                                                            (
+                                                                                value,
+                                                                            ): value is string =>
+                                                                                Boolean(value),
+                                                                        ),
+                                                                );
+                                                                const remainingChoices =
+                                                                    message.id === last?.id &&
+                                                                    'choices' in resultData
+                                                                        ? (
+                                                                              resultData.choices ??
+                                                                              []
+                                                                          ).filter(
+                                                                              (choice) =>
+                                                                                  !matchedChoices.has(
+                                                                                      choice
+                                                                                          .trim()
+                                                                                          .toLowerCase(),
+                                                                                  ),
+                                                                          )
+                                                                        : [];
+                                                                if (
+                                                                    !choiceAssets.length &&
+                                                                    !remainingChoices.length
+                                                                ) {
+                                                                    return null;
+                                                                }
+                                                                return (
+                                                                    <div className="flex flex-col gap-2">
+                                                                        {choiceAssets.length >
+                                                                            0 && (
+                                                                            <ChoiceAssetCards
+                                                                                assets={
+                                                                                    choiceAssets
+                                                                                }
+                                                                                canPick={
+                                                                                    message.id ===
+                                                                                    last?.id
+                                                                                }
                                                                                 disabled={
                                                                                     pending ||
                                                                                     disabled
                                                                                 }
-                                                                                onClick={() =>
+                                                                                onPreview={
+                                                                                    setPreviewAsset
+                                                                                }
+                                                                                onPick={(asset) =>
                                                                                     void send(
-                                                                                        choice,
+                                                                                        asset.choice ??
+                                                                                            asset.name,
+                                                                                        asset,
                                                                                     )
                                                                                 }
-                                                                            >
-                                                                                {choice}
-                                                                            </Button>
-                                                                        ),
-                                                                    )}
-                                                                </div>
-                                                            ) : null}
+                                                                            />
+                                                                        )}
+                                                                        {remainingChoices.length >
+                                                                            0 && (
+                                                                            <div className="flex flex-wrap gap-2">
+                                                                                {remainingChoices.map(
+                                                                                    (choice) => (
+                                                                                        <Button
+                                                                                            key={
+                                                                                                choice
+                                                                                            }
+                                                                                            variant="outline"
+                                                                                            size="sm"
+                                                                                            className="h-auto min-h-8 whitespace-normal text-left"
+                                                                                            disabled={
+                                                                                                pending ||
+                                                                                                disabled
+                                                                                            }
+                                                                                            onClick={() =>
+                                                                                                void send(
+                                                                                                    choice,
+                                                                                                )
+                                                                                            }
+                                                                                        >
+                                                                                            {choice}
+                                                                                        </Button>
+                                                                                    ),
+                                                                                )}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </MessageContent>
                                                     </Message>
                                                 )}
@@ -1906,12 +2453,14 @@ function AssistantChat({
                             <PopoverTrigger asChild>
                                 <Button
                                     variant="ghost"
-                                    size="icon-xs"
+                                    size="xs"
+                                    className="gap-1 rounded-md px-2 font-normal text-muted-foreground hover:text-foreground [&_svg]:size-3.5"
                                     aria-label="Chọn đối tượng hoặc âm thanh"
                                     title="Tham chiếu đối tượng hoặc tài nguyên thư viện"
                                     disabled={pending}
                                 >
-                                    <AtSign />
+                                    <AtSign aria-hidden="true" />
+                                    <span>Tham chiếu</span>
                                 </Button>
                             </PopoverTrigger>
                             <PopoverContent
@@ -1953,7 +2502,7 @@ function AssistantChat({
                                         <X />
                                     </Button>
                                 </div>
-                                <fieldset className="m-0 flex shrink-0 gap-1 border-0 px-3 pb-2">
+                                <fieldset className="m-0 flex shrink-0 items-center gap-1 border-0 px-3 pb-2">
                                     <legend className="sr-only">Nguồn tham chiếu</legend>
                                     {(['page', 'library'] as const).map((source) => (
                                         <Button
@@ -1972,6 +2521,21 @@ function AssistantChat({
                                             {source === 'page' ? 'Trên trang' : 'Thư viện'}
                                         </Button>
                                     ))}
+                                    {pickerSource === 'library' && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="ml-auto gap-1.5"
+                                            onClick={() => {
+                                                setPickerOpen(false);
+                                                setNarrationOpen(true);
+                                            }}
+                                        >
+                                            <AudioLines className="size-3.5" aria-hidden="true" />
+                                            Tạo lời đọc
+                                        </Button>
+                                    )}
                                 </fieldset>
                                 <div className="shrink-0 px-3 pb-2">
                                     <InputGroup>
@@ -2172,6 +2736,41 @@ function AssistantChat({
                                 )}
                             </PopoverContent>
                         </Popover>
+                        {!targetRule && (
+                            <Button
+                                type="button"
+                                variant={visionEnabled ? 'secondary' : 'ghost'}
+                                size="xs"
+                                className={cn(
+                                    'shrink-0 gap-1 rounded-md px-2 font-normal hover:text-foreground [&_svg]:size-3.5',
+                                    visionEnabled ? 'text-foreground' : 'text-muted-foreground',
+                                )}
+                                aria-pressed={visionEnabled}
+                                aria-label="Kèm ảnh trang khi hỏi AI"
+                                title={
+                                    visionEnabled
+                                        ? 'Đang gửi kèm ảnh trang & bố cục 3D để AI nhìn và thiết kế chính xác hơn'
+                                        : 'Đang tắt gửi ảnh (nhanh hơn). Bật để AI nhìn ảnh trang & bố cục 3D'
+                                }
+                                disabled={pending}
+                                onClick={() => {
+                                    update({
+                                        ...session,
+                                        visionBySurface: {
+                                            ...session.visionBySurface,
+                                            [surface]: !visionEnabled,
+                                        },
+                                    });
+                                }}
+                            >
+                                {visionEnabled ? (
+                                    <Eye aria-hidden="true" />
+                                ) : (
+                                    <EyeOff aria-hidden="true" />
+                                )}
+                                <span className="max-[420px]:sr-only">Kèm ảnh</span>
+                            </Button>
+                        )}
                         <Select
                             value={
                                 session.targetRuleId
@@ -2198,7 +2797,7 @@ function AssistantChat({
                             <SelectTrigger
                                 size="sm"
                                 aria-label="Phạm vi trao đổi"
-                                className="m-0 h-7 w-auto min-w-0 max-w-[min(50%,11rem)] gap-1.5 rounded-md border-transparent bg-muted px-2 py-1 text-xs [--control-height-sm:28px]"
+                                className="m-0 h-7 w-auto min-w-0 max-w-[min(42%,10.5rem)] gap-1.5 rounded-md border-transparent bg-muted px-2 py-1 text-xs [--control-height-sm:28px]"
                                 title={
                                     targetObject
                                         ? objectName(targetObject)
@@ -2389,7 +2988,9 @@ function AssistantChat({
                         <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-border border-b bg-surface py-3 pr-14 pl-4 sm:pl-5">
                             <div className="min-w-0">
                                 <DialogTitle className="text-base">
-                                    {hasObjectEdits ? 'Xem thử đề xuất' : 'Chạy thử đề xuất'}
+                                    {hasObjectEdits || hasPageEdits
+                                        ? 'Xem thử đề xuất'
+                                        : 'Chạy thử đề xuất'}
                                 </DialogTitle>
                                 {preview.mode === 'rule' && preview.rule?.name && (
                                     <p
@@ -2400,23 +3001,59 @@ function AssistantChat({
                                     </p>
                                 )}
                             </div>
-                            {previewModes.length > 0 && (
-                                <fieldset className="m-0 flex min-w-0 flex-wrap gap-0.5 rounded-lg border-0 bg-muted p-0.5">
-                                    <legend className="sr-only">Chế độ xem thử</legend>
-                                    {previewModes.map(([mode, label]) => (
-                                        <Button
-                                            key={mode}
-                                            size="sm"
-                                            variant={preview.mode === mode ? 'outline' : 'ghost'}
-                                            aria-pressed={preview.mode === mode}
-                                            onClick={() => setPreview({ ...preview, mode })}
-                                            className="h-8 min-h-8 px-2.5"
-                                        >
-                                            {label}
-                                        </Button>
-                                    ))}
-                                </fieldset>
-                            )}
+                            <div className="flex flex-wrap items-center gap-2">
+                                {previewModes.length > 0 && (
+                                    <fieldset className="m-0 flex min-w-0 flex-wrap gap-0.5 rounded-lg border-0 bg-muted p-0.5">
+                                        <legend className="sr-only">Chế độ xem thử</legend>
+                                        {previewModes.map(([mode, label]) => (
+                                            <Button
+                                                key={mode}
+                                                size="sm"
+                                                variant={
+                                                    preview.mode === mode ? 'outline' : 'ghost'
+                                                }
+                                                aria-pressed={preview.mode === mode}
+                                                onClick={() =>
+                                                    setPreview({
+                                                        ...preview,
+                                                        mode,
+                                                        feedbackError: undefined,
+                                                    })
+                                                }
+                                                className="h-8 min-h-8 px-2.5"
+                                            >
+                                                {label}
+                                            </Button>
+                                        ))}
+                                    </fieldset>
+                                )}
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                        const currentError = preview.feedbackError;
+                                        setPreview(null);
+                                        const current = latestSession.current;
+                                        const promptPrefix = currentError
+                                            ? `Khi chạy thử gặp lỗi: “${currentError}”. Hãy kiểm tra và sửa lại đề xuất cho phù hợp.`
+                                            : current.input.trim()
+                                              ? current.input
+                                              : 'Chỉnh lại đề xuất vừa xem thử: ';
+                                        if (promptPrefix !== current.input) {
+                                            update({
+                                                ...current,
+                                                input: promptPrefix.slice(0, 1200),
+                                                references: [],
+                                            });
+                                        }
+                                        requestAnimationFrame(() => composer.current?.focus());
+                                    }}
+                                >
+                                    <RotateCcw data-icon="inline-start" className="size-3.5" />
+                                    Chỉnh lại với AI
+                                </Button>
+                            </div>
                         </header>
                         <DialogDescription className="sr-only">
                             Xem các thay đổi được đề xuất trước khi áp dụng vào bản nháp.
@@ -2424,20 +3061,156 @@ function AssistantChat({
                         <InteractionTestPanel
                             embedded
                             scene={preview.scene}
-                            page={page}
+                            page={preview.page}
                             book={{ ...book, workflowVariables: preview.variables }}
                             {...(preview.mode === 'rule' && preview.rule
                                 ? { mode: 'rule', rule: preview.rule }
                                 : { mode: preview.mode === 'layout' ? 'layout' : 'page' })}
-                            onStep={() => {}}
-                            onRepair={() => {
+                            onReset={() => {
+                                setPreview((current) =>
+                                    current ? { ...current, feedbackError: undefined } : current,
+                                );
+                            }}
+                            onStep={(event) => {
+                                if (event.state !== 'error') return;
+                                const ruleTitle =
+                                    preview.scene.interactions.find(
+                                        (item) => item.id === event.ruleId,
+                                    )?.name || 'Tương tác';
+                                setPreview((current) =>
+                                    current
+                                        ? {
+                                              ...current,
+                                              feedbackError: `${ruleTitle}, bước ${event.index + 1} gặp lỗi khi chạy thử.`,
+                                          }
+                                        : current,
+                                );
+                            }}
+                            onRepair={(_repair, failure) => {
+                                const message =
+                                    failure?.message ||
+                                    preview.feedbackError ||
+                                    'Thiếu dữ liệu hoặc đối tượng khi chạy thử.';
                                 setPreview(null);
-                                setError('Hãy bổ sung tài nguyên trên trang rồi gửi yêu cầu tiếp.');
+                                const current = latestSession.current;
+                                update({
+                                    ...current,
+                                    input: `Khi chạy thử phát hiện lỗi: “${message}”. Hãy sửa lại đề xuất này cho hợp lệ.`.slice(
+                                        0,
+                                        1200,
+                                    ),
+                                    references: [],
+                                });
+                                requestAnimationFrame(() => composer.current?.focus());
                             }}
                         />
                     </DialogContent>
                 </Dialog>
             )}
+            {previewAsset && (
+                <Dialog
+                    open
+                    onOpenChange={(next) => {
+                        if (!next) setPreviewAsset(null);
+                    }}
+                >
+                    <DialogContent className="flex max-h-[min(88dvh,640px)] max-w-xl flex-col gap-0 overflow-hidden p-0">
+                        <header className="shrink-0 border-border border-b bg-surface py-3 pr-14 pl-4 sm:pl-5">
+                            <DialogTitle className="truncate text-base" title={previewAsset.name}>
+                                {previewAsset.name}
+                            </DialogTitle>
+                            <DialogDescription className="mt-0.5 text-xs">
+                                {assetTypeLabels[previewAsset.type]}
+                            </DialogDescription>
+                        </header>
+                        <div className="relative flex h-72 w-full items-center justify-center overflow-hidden bg-muted/40 sm:h-80">
+                            {previewAsset.url || previewAsset.type === 'IMAGE' ? (
+                                <AssetMediaPreview
+                                    type={previewAsset.type}
+                                    url={previewAsset.url ?? previewAsset.thumbnailUrl ?? ''}
+                                    audioLabel={previewAsset.name}
+                                />
+                            ) : (
+                                previewAsset.thumbnailUrl && (
+                                    <img
+                                        src={previewAsset.thumbnailUrl}
+                                        alt={previewAsset.name}
+                                        className="size-full object-contain"
+                                    />
+                                )
+                            )}
+                        </div>
+                        <div className="flex shrink-0 items-center justify-end gap-2 border-border border-t bg-surface px-4 py-3">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setPreviewAsset(null)}
+                            >
+                                Đóng
+                            </Button>
+                            {last?.result &&
+                                'choiceAssets' in last.result &&
+                                last.result.choiceAssets?.some(
+                                    (item) => item.id === previewAsset.id,
+                                ) &&
+                                !pending &&
+                                !disabled && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => {
+                                            const chosen = previewAsset;
+                                            setPreviewAsset(null);
+                                            void send(chosen.choice ?? chosen.name, chosen);
+                                        }}
+                                    >
+                                        Chọn tài nguyên này
+                                    </Button>
+                                )}
+                        </div>
+                    </DialogContent>
+                </Dialog>
+            )}
+            <NarrationGenerator
+                open={narrationOpen}
+                onOpenChange={setNarrationOpen}
+                trigger={null}
+                guardNavigation={false}
+                onSaved={() => {
+                    void queryClient.invalidateQueries({ queryKey: ['assistant-library'] });
+                }}
+                onCreated={(asset) => {
+                    const active = latestSession.current;
+                    if (asset?.status === 'READY') {
+                        insertReference(
+                            {
+                                key: `asset:${asset.id}`,
+                                id: asset.id,
+                                mention: asset.name,
+                                kind: 'asset',
+                            },
+                            asset,
+                        );
+                    } else {
+                        if (asset) {
+                            update({
+                                ...active,
+                                libraryAssets: [
+                                    ...(active.libraryAssets ?? []).filter(
+                                        ({ id }) => id !== asset.id,
+                                    ),
+                                    asset,
+                                ].slice(-16),
+                            });
+                        }
+                        setError(
+                            'Lời đọc đang được xử lý. Mở @ → Thư viện sau ít giây để chọn lại.',
+                        );
+                    }
+                    requestAnimationFrame(() => composer.current?.focus());
+                }}
+            />
         </>
     );
 }

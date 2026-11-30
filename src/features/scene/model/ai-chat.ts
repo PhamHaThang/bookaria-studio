@@ -20,6 +20,7 @@ export type ChatSession = {
     input: string;
     targetRuleId?: string;
     targetObjectId?: string;
+    visionBySurface?: { design?: boolean; interactions?: boolean };
     references?: ChatReference[];
     libraryAssets?: Asset[];
 };
@@ -55,10 +56,102 @@ export function editChatInput(session: ChatSession, input: string): ChatSession 
     return replaceChatInput(session, start, end, input.slice(start, nextEnd));
 }
 
-// shortcut: keep at most 50 author/page conversations in memory; add durable storage when cross-session history is needed.
+// shortcut: keep up to 50 conversations in memory and 30 in sessionStorage across refreshes.
 const sessions = new Map<string, ChatSession>();
+const STORAGE_PREFIX = 'bookaria:ai-chat:v1:';
+const STORAGE_INDEX_KEY = `${STORAGE_PREFIX}index`;
+const MAX_PERSISTED_SESSIONS = 30;
+
+function chatStorage(): Storage | undefined {
+    try {
+        return typeof sessionStorage !== 'undefined' ? sessionStorage : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+function readPersisted(key: string): ChatSession | undefined {
+    const storage = chatStorage();
+    if (!storage) return undefined;
+    try {
+        const raw = storage.getItem(`${STORAGE_PREFIX}${key}`);
+        if (!raw) return undefined;
+        const parsed = JSON.parse(raw) as unknown;
+        if (!parsed || typeof parsed !== 'object') return undefined;
+        const record = parsed as Partial<ChatSession>;
+        if (!Array.isArray(record.messages) || typeof record.input !== 'string') return undefined;
+        return record as ChatSession;
+    } catch {
+        return undefined;
+    }
+}
+
+function writePersisted(key: string, session: ChatSession) {
+    const storage = chatStorage();
+    if (!storage) return;
+    const compact: ChatSession = {
+        ...session,
+        messages: session.messages.slice(-40),
+    };
+    let serialized: string;
+    try {
+        serialized = JSON.stringify(compact);
+    } catch {
+        return;
+    }
+    const readIndex = () => {
+        try {
+            const raw = storage.getItem(STORAGE_INDEX_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed)
+                ? parsed.filter((item): item is string => typeof item === 'string')
+                : [];
+        } catch {
+            return [];
+        }
+    };
+    const updateIndex = (index: string[]) => {
+        const next = [...index.filter((item) => item !== key), key];
+        while (next.length > MAX_PERSISTED_SESSIONS) {
+            const evicted = next.shift();
+            if (evicted) storage.removeItem(`${STORAGE_PREFIX}${evicted}`);
+        }
+        storage.setItem(STORAGE_INDEX_KEY, JSON.stringify(next));
+        return next;
+    };
+    try {
+        storage.setItem(`${STORAGE_PREFIX}${key}`, serialized);
+        updateIndex(readIndex());
+    } catch {
+        // Evict oldest stored drafts if sessionStorage hits quota, then retry once.
+        try {
+            const index = readIndex();
+            while (index.length > 0) {
+                const evicted = index.shift();
+                if (evicted) storage.removeItem(`${STORAGE_PREFIX}${evicted}`);
+                try {
+                    storage.setItem(`${STORAGE_PREFIX}${key}`, serialized);
+                    updateIndex(index);
+                    return;
+                } catch {
+                    /* keep freeing older drafts */
+                }
+            }
+        } catch {
+            /* ignore unavailable storage */
+        }
+    }
+}
+
 export function readChat(key: string): ChatSession {
-    return sessions.get(key) ?? { messages: [], input: '' };
+    const cached = sessions.get(key);
+    if (cached) return cached;
+    const restored = readPersisted(key);
+    if (restored) {
+        sessions.set(key, restored);
+        return restored;
+    }
+    return { messages: [], input: '' };
 }
 export function saveChat(key: string, session: ChatSession) {
     sessions.delete(key);
@@ -67,4 +160,5 @@ export function saveChat(key: string, session: ChatSession) {
         const oldest = sessions.keys().next().value;
         if (oldest) sessions.delete(oldest);
     }
+    writePersisted(key, session);
 }

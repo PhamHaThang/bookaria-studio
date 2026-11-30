@@ -1191,3 +1191,236 @@ test('chat previews draft layout separately from runtime and applies or undoes b
     await card.getByRole('button', { name: 'Áp dụng thay đổi' }).click();
     await expect.poll(state).toEqual({ ...edited, count: original.count });
 });
+
+test('supports pageSettings diffs, closed-loop preview refinement and library TTS entry', async ({
+    page,
+}) => {
+    const requests = [];
+    await page.route('**/pages/*/interaction-proposals', (route) => {
+        const body = route.request().postDataJSON();
+        requests.push(body);
+        return route.fulfill({
+            json: result(body, {
+                status: 'edit_plan',
+                rule: undefined,
+                plan: {
+                    rules: [],
+                    variables: [],
+                    pageTitle: 'Khu rừng buổi sáng',
+                    pageSettings: { lighting: 'warm' },
+                },
+            }),
+        });
+    });
+    await open(page);
+    await page.getByRole('button', { name: 'Chọn đối tượng hoặc âm thanh' }).click();
+    const picker = page.getByRole('dialog', { name: 'Tham chiếu trên trang' });
+    await picker.getByRole('button', { name: 'Thư viện', exact: true }).click();
+    await expect(picker.getByRole('button', { name: 'Tạo lời đọc' })).toBeVisible();
+    await picker.getByRole('button', { name: 'Đóng chọn tham chiếu' }).click();
+
+    const input = page.getByLabel('Yêu cầu cho trợ lý');
+    await input.fill('Đổi ánh sáng trang sang tông ấm và đặt tiêu đề Khu rừng buổi sáng');
+    await page.getByRole('button', { name: 'Gửi tin nhắn', exact: true }).click();
+
+    const card = page.getByRole('region', { name: 'Đề xuất chỉnh sửa' });
+    await expect(card).toContainText('thiết lập trang');
+    await expect(card).toContainText('Khu rừng buổi sáng');
+    await expect(card).toContainText('Ấm');
+    expect(requests[0].editor.pageSettings.lighting).toBe('neutral');
+    expect(requests[0].editor.pageTitle).toBe('Trang thử nghiệm');
+
+    await card.getByRole('button', { name: 'Xem thử', exact: true }).click();
+    const preview = page.getByRole('dialog', { name: 'Xem thử đề xuất' });
+    await preview.getByRole('button', { name: 'Chỉnh lại với AI' }).click();
+    await expect(preview).toHaveCount(0);
+    await expect(input).toHaveValue('Chỉnh lại đề xuất vừa xem thử: ');
+    await expect(input).toBeFocused();
+});
+
+test('toggles vision attachment by surface and hides it cleanly in rule scope and narrow viewports', async ({
+    page,
+}) => {
+    const requests = [];
+    await page.route('**/pages/*/interaction-proposals', (route) => {
+        const body = route.request().postDataJSON();
+        requests.push(body);
+        return route.fulfill({
+            json: result(body, {
+                status: 'answer',
+                rule: undefined,
+                message: 'Đã nhận yêu cầu thiết kế.',
+            }),
+        });
+    });
+    await open(page);
+    const toggle = page.getByRole('button', { name: 'Kèm ảnh trang khi hỏi AI' });
+    const input = page.getByLabel('Yêu cầu cho trợ lý');
+    const send = page.getByRole('button', { name: 'Gửi tin nhắn', exact: true });
+
+    // Design surface defaults to vision off; author opts in to attach vision and reveal design starter.
+    await page.getByRole('button', { name: 'Thiết kế', exact: true }).click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Gợi ý thiết kế trang', exact: true }).click();
+    await send.click();
+    await expect.poll(() => requests.length).toBe(1);
+    expect(requests[0].editor.vision).toBe('auto');
+
+    // Interactions surface also defaults to vision off independently.
+    await page.getByRole('button', { name: 'Tương tác', exact: true }).click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await input.fill('Giải thích luồng hiện có');
+    await send.click();
+    await expect.poll(() => requests.length).toBe(2);
+    expect(requests[1].editor.vision).toBe('off');
+
+    // Author can turn vision back off on design surface too.
+    await page.getByRole('button', { name: 'Thiết kế', exact: true }).click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await input.fill('Đổi màu chữ');
+    await send.click();
+    await expect.poll(() => requests.length).toBe(3);
+    expect(requests[2].editor.vision).toBe('off');
+
+    // Rule scope hides the visual attachment button cleanly.
+    await page.getByRole('combobox', { name: 'Phạm vi trao đổi' }).click();
+    await page.getByRole('option', { name: 'Chạm để khám phá' }).click();
+    await expect(toggle).toHaveCount(0);
+
+    // Narrow mobile layout keeps full toolbar visible with no horizontal overflow.
+    await page.getByRole('combobox', { name: 'Phạm vi trao đổi' }).click();
+    await page.getByRole('option', { name: 'Trang hiện tại' }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const dialog = page.getByRole('dialog', { name: 'Trợ lý Boki' });
+    const mobileToggle = dialog.getByRole('button', { name: 'Kèm ảnh trang khi hỏi AI' });
+    await expect(mobileToggle).toBeVisible();
+    const bounds = await dialog.boundingBox();
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+    const toggleBounds = await mobileToggle.boundingBox();
+    expect(toggleBounds.x + toggleBounds.width).toBeLessThanOrEqual(390);
+});
+
+test('renders visual asset cards for clarification choices, opens preview modal, and sends picked asset id', async ({
+    page,
+}) => {
+    const tinyPng = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+    );
+    const gltfJson = Buffer.from('{"asset":{"version":"2.0"}}');
+    const padLength = (4 - (gltfJson.length % 4)) % 4;
+    const jsonChunk = Buffer.concat([gltfJson, Buffer.alloc(padLength, 0x20)]);
+    const glbHeader = Buffer.alloc(20);
+    glbHeader.writeUInt32LE(0x46546c67, 0);
+    glbHeader.writeUInt32LE(2, 4);
+    glbHeader.writeUInt32LE(20 + jsonChunk.length, 8);
+    glbHeader.writeUInt32LE(jsonChunk.length, 12);
+    glbHeader.writeUInt32LE(0x4e4f534a, 16);
+    const tinyGlb = Buffer.concat([glbHeader, jsonChunk]);
+
+    await page.route('https://cdn.bookaria.test/**', (route) => {
+        const url = route.request().url();
+        if (url.endsWith('.glb')) {
+            return route.fulfill({ status: 200, contentType: 'model/gltf-binary', body: tinyGlb });
+        }
+        return route.fulfill({ status: 200, contentType: 'image/png', body: tinyPng });
+    });
+
+    const requests = [];
+    const basketIds = [
+        '00000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000002',
+        '00000000-0000-4000-8000-000000000003',
+    ];
+    const basketAssets = basketIds.map((id, index) => {
+        const n = index + 1;
+        return {
+            id,
+            type: 'MODEL',
+            name: `basket ${n}`,
+            thumbnailUrl: `https://cdn.bookaria.test/thumbs/basket-${n}.png`,
+            url: `https://cdn.bookaria.test/models/basket-${n}.glb`,
+            choice: `basket ${n}`,
+        };
+    });
+    await page.route('**/pages/*/interaction-proposals', (route) => {
+        const body = route.request().postDataJSON();
+        requests.push(body);
+        if (requests.length === 1) {
+            return route.fulfill({
+                json: result(body, {
+                    status: 'needs_clarification',
+                    rule: undefined,
+                    message: 'Bạn muốn chọn mẫu basket nào để thêm vào trang?',
+                    choices: ['basket 1', 'basket 2', 'basket 3', 'Trang 2'],
+                    choiceAssets: basketAssets,
+                }),
+            });
+        }
+        return route.fulfill({
+            json: result(body, {
+                status: 'edit_plan',
+                rule: undefined,
+                plan: {
+                    rules: [],
+                    variables: [],
+                    objectAdds: [
+                        {
+                            id: 'added-basket',
+                            type: 'model',
+                            name: 'basket 1',
+                            assetId: basketIds[0],
+                            transform: {},
+                        },
+                    ],
+                },
+            }),
+        });
+    });
+
+    await open(page);
+    const input = page.getByLabel('Yêu cầu cho trợ lý');
+    await input.fill('Thêm model basket');
+    await page.getByRole('button', { name: 'Gửi tin nhắn', exact: true }).click();
+
+    const history = page.getByRole('region', { name: 'Lịch sử trao đổi' });
+    for (const n of [1, 2, 3]) {
+        const img = history.getByRole('img', { name: `basket ${n}` });
+        await expect(img).toBeVisible();
+        await expect
+            .poll(() => img.evaluate((el) => el.complete && el.naturalWidth > 0))
+            .toBe(true);
+        await expect(history.getByRole('button', { name: `basket ${n}`, exact: true })).toHaveCount(
+            0,
+        );
+    }
+    await expect(history.getByRole('button', { name: 'Trang 2', exact: true })).toBeVisible();
+
+    await history.getByRole('button', { name: 'Xem basket 1', exact: true }).click();
+    const previewDialog = page.getByRole('dialog', { name: 'basket 1' });
+    await expect(previewDialog).toBeVisible();
+    await expect(previewDialog).toContainText('Mô hình 3D');
+    await previewDialog.getByRole('button', { name: 'Chọn tài nguyên này', exact: true }).click();
+    await expect(previewDialog).toHaveCount(0);
+
+    await expect.poll(() => requests.length).toBe(2);
+    expect(requests[1].editor.assetIds).toContain(basketIds[0]);
+    expect(requests[1].instruction).toContain(`"id":"${basketIds[0]}"`);
+    await expect(history).toContainText('basket 1');
+    await expect(history).not.toContainText(basketIds[0]);
+    const editCard = page.getByRole('region', { name: 'Đề xuất chỉnh sửa' });
+    await expect(editCard).toBeVisible();
+    await expect(editCard).toContainText('basket 1');
+    await editCard.getByRole('button', { name: 'Áp dụng thay đổi', exact: true }).click();
+    await expect
+        .poll(() =>
+            page.evaluate(() =>
+                window.__interaction.scene.objects.some((item) => item.id === 'added-basket'),
+            ),
+        )
+        .toBe(true);
+});

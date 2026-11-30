@@ -6,6 +6,8 @@ const poses = ['thinking', 'searching', 'saving'] satisfies MascotState[];
 const introDuration = 1100;
 // Avatar Core's pencil draws and lifts over 2.5s; the Busy body clip is a separate 2.4s loop.
 const draftDuration = 2500;
+// Avoid flashing on instant responses without delaying real multi-second completions.
+const minVisibleDuration = 140;
 
 export type AssistantActivityHandle = { finish: (signal: AbortSignal) => Promise<void> };
 
@@ -47,6 +49,7 @@ export function AssistantActivity({
 }) {
     const [pose, setPose] = useState(-1);
     const [closing, setClosing] = useState<'waiting' | 'draft' | 'idle'>('waiting');
+    const mountedAt = useRef(performance.now());
     const current = useRef({ pose: -1, started: performance.now() });
     const finishing = useRef(false);
     const loop = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -63,21 +66,9 @@ export function AssistantActivity({
                     document.hidden
                 )
                     return;
-                // A quick response still gives the opening idle pose its full beat.
-                if (current.current.pose === -1)
-                    await waitForPose(
-                        introDuration - (performance.now() - current.current.started),
-                        signal,
-                    );
-                signal.throwIfAborted();
-                const elapsed =
-                    current.current.pose === 2 ? performance.now() - current.current.started : 0;
-                setClosing('draft');
-                // Finish the current pencil stroke, even if it has already started another loop.
-                await waitForPose(draftDuration - (elapsed % draftDuration), signal);
-                signal.throwIfAborted();
                 setClosing('idle');
-                await waitForPose(760, signal);
+                const remaining = minVisibleDuration - (performance.now() - mountedAt.current);
+                if (remaining > 0) await waitForPose(remaining, signal);
             },
         }),
         [paused],

@@ -58,6 +58,7 @@ test('page creation distinguishes append, beginning and insert-after and accepts
         });
         const result = await f.api.add(id, { imageAssetId: second, afterPageId });
         assert.equal(f.calls[0][1].afterPageId, afterPageId);
+        assert.equal(f.calls[0][2].timeout, 120_000);
         assert.deepEqual(result.warnings, ['NO_MARKER_AVAILABLE']);
     }
 });
@@ -103,15 +104,17 @@ test('marker modes use distinct status and result schemas, and custom image repl
         (await fixture(200, bookaria).api.setMarker(id, { mode: 'BOOKARIA_MARKER' })).processing,
         false,
     );
+    const replaceFixture = fixture(200, { page: summary, jobId: second });
     assert.equal(
         (
-            await fixture(200, { page: summary, jobId: second }).api.replaceImage(id, {
+            await replaceFixture.api.replaceImage(id, {
                 imageAssetId: second,
                 markerMindPublicId: 'own/new.mind',
             })
         ).jobId,
         second,
     );
+    assert.equal(replaceFixture.calls[0][2].timeout, 120_000);
 });
 test('reorder preserves the complete set and rejects duplicates before sending', async () => {
     const pages = [{ id }, { id: second }, { id: '33333333-3333-4333-8333-333333333333' }];
