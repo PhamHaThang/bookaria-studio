@@ -606,6 +606,7 @@ export default function ModelPreview({
                 variant="ghost"
                 aria-label="Vừa khung mô hình"
                 title="Vừa khung mô hình"
+                disabled={!info}
                 onClick={() => runtime.current?.reset()}
             >
                 <Maximize />
@@ -644,7 +645,12 @@ export default function ModelPreview({
                     </div>
                 )}
             </div>
-            <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-border border-t bg-surface px-4 py-2">
+            <div
+                className={cn(
+                    'flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-border border-t bg-surface px-4 py-2',
+                    toolsTarget && 'min-h-16',
+                )}
+            >
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                     {fileSize !== undefined && (
                         <div className="flex shrink-0 flex-col gap-0.5 text-xs">

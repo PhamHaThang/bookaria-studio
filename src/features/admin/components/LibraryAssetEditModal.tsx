@@ -333,6 +333,14 @@ export function LibraryAssetEditModal({
                     : 'Cập nhật danh mục, giấy phép và thông tin tác giả.'
             }
             onClose={onClose}
+            onOpenAutoFocus={(event) => {
+                const dialog = event.currentTarget;
+                if (!(dialog instanceof HTMLElement)) return;
+                const title = dialog.querySelector<HTMLElement>('[data-slot="dialog-title"]');
+                if (!title) return;
+                event.preventDefault();
+                title.focus({ preventScroll: true });
+            }}
         >
             <Feedback error={apiError} errorMode="toast" />
             <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
@@ -351,7 +359,7 @@ export function LibraryAssetEditModal({
                                 </span>
                                 <div
                                     ref={setPreviewToolsTarget}
-                                    className="flex shrink-0 items-center gap-1 empty:hidden"
+                                    className="flex min-h-8 shrink-0 items-center gap-1"
                                 />
                             </div>
                             <AssetMediaPreview

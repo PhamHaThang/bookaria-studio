@@ -43,7 +43,9 @@ export function AdminDialog({
                 )}
             >
                 <DialogHeader className="shrink-0">
-                    <DialogTitle className="pr-8">{title}</DialogTitle>
+                    <DialogTitle tabIndex={-1} className="pr-8 outline-none">
+                        {title}
+                    </DialogTitle>
                     <DialogDescription>{description}</DialogDescription>
                 </DialogHeader>
                 {children}

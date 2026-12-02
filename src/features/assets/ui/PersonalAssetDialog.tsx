@@ -92,6 +92,7 @@ export function PersonalAssetDialog({
         retry: false,
     });
     const Icon = icons[asset.type];
+    const isModel = asset.type === 'MODEL';
     const available = asset.status === 'READY' && !detail.isError;
     const credit = [asset.authorName, asset.license, asset.sourceUrl].filter(Boolean).join('\n');
     async function copyCredit() {
@@ -147,7 +148,12 @@ export function PersonalAssetDialog({
                     onInteractOutside={(event) => {
                         if (writeState.saving || removing) event.preventDefault();
                     }}
-                    className="flex h-[min(760px,calc(100dvh-32px))] max-w-[min(1120px,calc(100vw-32px))] flex-col overflow-hidden p-0"
+                    className={cn(
+                        'flex flex-col overflow-hidden p-0',
+                        isModel
+                            ? 'h-[min(820px,calc(100dvh-24px))] max-w-[min(1260px,calc(100vw-24px))]'
+                            : 'h-[min(760px,calc(100dvh-32px))] max-w-[min(1120px,calc(100vw-32px))]',
+                    )}
                 >
                     <header className="flex shrink-0 items-center gap-4 border-border border-b px-5 py-4 sm:px-6">
                         <Icon className="size-6 shrink-0" strokeWidth={1.5} aria-hidden="true" />
@@ -183,8 +189,8 @@ export function PersonalAssetDialog({
                     <div
                         className={cn(
                             'grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(220px,1fr)_minmax(0,0.8fr)] md:grid-rows-[minmax(0,1fr)]',
-                            editing && asset.type === 'MODEL'
-                                ? 'md:grid-cols-[minmax(0,1fr)_360px]'
+                            isModel
+                                ? 'md:grid-cols-[minmax(0,1fr)_clamp(340px,34vw,420px)]'
                                 : 'md:grid-cols-[minmax(0,1fr)_300px]',
                         )}
                     >
@@ -231,7 +237,7 @@ export function PersonalAssetDialog({
                         </section>
                         <aside
                             aria-label="Thông tin tài nguyên"
-                            className="flex min-h-0 flex-col gap-5 overflow-y-auto border-border border-t p-5 md:border-t-0 md:border-l md:p-6"
+                            className="flex min-h-0 min-w-0 flex-col overflow-hidden border-border border-t md:border-t-0 md:border-l"
                         >
                             <Tabs
                                 value={editing ? 'edit' : 'info'}
@@ -239,21 +245,33 @@ export function PersonalAssetDialog({
                                     if (value === 'edit' && canEdit) setEditing(true);
                                     else if (value === 'info') leave('info');
                                 }}
-                                className="gap-5"
+                                className="min-h-0 flex-1 gap-0"
                             >
-                                <TabsList variant="line" aria-label="Thông tin tài nguyên cá nhân">
-                                    <TabsTrigger ref={infoTab} value="info" className="flex-none">
-                                        Thông tin
-                                    </TabsTrigger>
-                                    <TabsTrigger
-                                        value="edit"
-                                        className="flex-none"
-                                        disabled={!canEdit || writeState.saving}
+                                <div className="shrink-0 px-5 pt-2 md:px-6">
+                                    <TabsList
+                                        variant="line"
+                                        aria-label="Thông tin tài nguyên cá nhân"
                                     >
-                                        Chỉnh sửa
-                                    </TabsTrigger>
-                                </TabsList>
-                                <TabsContent value="info" className="flex flex-col gap-6">
+                                        <TabsTrigger
+                                            ref={infoTab}
+                                            value="info"
+                                            className="flex-none"
+                                        >
+                                            Thông tin
+                                        </TabsTrigger>
+                                        <TabsTrigger
+                                            value="edit"
+                                            className="flex-none"
+                                            disabled={!canEdit || writeState.saving}
+                                        >
+                                            Chỉnh sửa
+                                        </TabsTrigger>
+                                    </TabsList>
+                                </div>
+                                <TabsContent
+                                    value="info"
+                                    className="flex min-h-0 flex-col gap-6 overflow-y-auto px-5 py-4 md:px-6"
+                                >
                                     <section className="flex flex-col gap-4">
                                         <h2 className="m-0 font-semibold text-sm">
                                             Thông tin tài nguyên
@@ -384,7 +402,10 @@ export function PersonalAssetDialog({
                                         )}
                                     </section>
                                 </TabsContent>
-                                <TabsContent value="edit">
+                                <TabsContent
+                                    value="edit"
+                                    className="min-h-0 overflow-y-auto px-5 py-4 md:px-6"
+                                >
                                     {editing && canEdit && (
                                         <AssetMetadataEditor
                                             key={asset.id}
@@ -406,7 +427,7 @@ export function PersonalAssetDialog({
                             </Tabs>
                         </aside>
                     </div>
-                    <footer className="flex shrink-0 items-center justify-between gap-3 border-border border-t px-5 py-4 sm:px-6">
+                    <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-border border-t px-4 py-3 sm:gap-3 sm:px-6 sm:py-4">
                         <Button
                             ref={deleteButton}
                             variant="destructive-ghost"
@@ -422,7 +443,7 @@ export function PersonalAssetDialog({
                             <Trash2 data-icon="inline-start" />
                             Xóa tài nguyên
                         </Button>
-                        <div className="flex items-center gap-3">
+                        <div className="ml-auto flex items-center gap-2 sm:gap-3">
                             {editing ? (
                                 <>
                                     <Button

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     Box,
     Calendar,
@@ -15,8 +15,9 @@ import {
     Trash2,
     Upload,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
     adminDate,
     LibraryAssetCreateModal,
@@ -30,6 +31,8 @@ import { libraryApi } from '@/features/admin/library-ui';
 import { AdminPager, AdminReload } from '@/features/admin/ui';
 import { AssetThumbnail, assetKeys, assetsApi, assetTypeLabels } from '@/features/assets';
 import { useAuth } from '@/features/auth';
+import { profileKey } from '@/features/profile';
+import type { QueuedLibraryUpload } from '@/features/scene/ui/AssetUploadView';
 import { errorMessage } from '@/shared/api/errors';
 import type { Asset } from '@/shared/contracts/dto.schema';
 import { cn } from '@/shared/lib/cn';
@@ -41,6 +44,7 @@ import { SearchFilter, SelectFilter } from '@/shared/ui/LiveFilters';
 import { LoadingState } from '@/shared/ui/LoadingState';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/shared/ui/primitives/empty';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
+import { Spinner } from '@/shared/ui/primitives/spinner';
 
 const typeIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     IMAGE: FileImage,
@@ -49,65 +53,81 @@ const typeIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     VIDEO: Film,
 };
 
-interface AdminLibraryItemProps {
-    asset: Asset;
-    categoryName?: string;
-    onViewDetails: (asset: Asset) => void;
-    onEdit: (asset: Asset) => void;
-    onDelete: (asset: Asset) => void;
-}
+type AdminLibraryItemProps = { categoryName?: string } & (
+    | {
+          asset: Asset;
+          onViewDetails: (asset: Asset) => void;
+          onEdit: (asset: Asset) => void;
+          onDelete: (asset: Asset) => void;
+      }
+    | { asset: QueuedLibraryUpload }
+);
 
 /**
  * Thẻ hiển thị một tài nguyên trong thư viện dùng chung.
  * Đồng bộ phong cách thẻ dữ liệu với trang /admin/users và /admin/books.
  */
-function AdminLibraryItem({
-    asset,
-    categoryName,
-    onViewDetails,
-    onEdit,
-    onDelete,
-}: AdminLibraryItemProps) {
-    const TypeIcon = asset.type ? typeIcons[asset.type] || FileText : FileText;
+function AdminLibraryItem(props: AdminLibraryItemProps) {
+    const { asset, categoryName } = props;
+    const actions = 'onViewDetails' in props ? props : null;
+    const TypeIcon = typeIcons[asset.type] || FileText;
+    const thumbnailClass =
+        'flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-border bg-muted/40 shadow-xs';
 
     return (
-        <li className="group rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-all hover:border-primary/40 hover:shadow-sm">
+        <li
+            className={cn(
+                'group rounded-[var(--radius-lg)] border border-border bg-surface p-5',
+                actions && 'transition-all hover:border-primary/40 hover:shadow-sm',
+            )}
+        >
             {/* Hàng trên: Thumbnail + Tên + Badges + Cụm Action Buttons */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 flex-1 items-center gap-4">
-                    {/* Thumbnail click để xem chi tiết */}
-                    <button
-                        type="button"
-                        onClick={() => onViewDetails(asset)}
-                        className="relative shrink-0 rounded-[var(--radius-md)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                        title="Xem chi tiết tài nguyên"
-                    >
-                        <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-border bg-muted/40 shadow-xs">
-                            <AssetThumbnail asset={asset} variant="compact" />
+                    {actions ? (
+                        <button
+                            type="button"
+                            onClick={() => actions.onViewDetails(actions.asset)}
+                            className="relative shrink-0 rounded-[var(--radius-md)] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            title="Xem chi tiết tài nguyên"
+                        >
+                            <div className={thumbnailClass}>
+                                <AssetThumbnail asset={actions.asset} variant="compact" />
+                            </div>
+                            {/* Chấm trạng thái nhỏ */}
+                            <span
+                                className={cn(
+                                    'absolute right-0 bottom-0 h-3 w-3 rounded-full border-2 border-surface shadow-xs',
+                                    asset.status === 'READY'
+                                        ? 'bg-emerald-500'
+                                        : asset.status === 'PROCESSING'
+                                          ? 'bg-amber-500'
+                                          : 'bg-destructive',
+                                )}
+                                title={`Trạng thái: ${asset.status}`}
+                            />
+                        </button>
+                    ) : (
+                        <div className={thumbnailClass}>
+                            <Spinner aria-hidden="true" className="size-5 text-muted-foreground" />
                         </div>
-                        {/* Chấm trạng thái nhỏ */}
-                        <span
-                            className={cn(
-                                'absolute right-0 bottom-0 h-3 w-3 rounded-full border-2 border-surface shadow-xs',
-                                asset.status === 'READY'
-                                    ? 'bg-emerald-500'
-                                    : asset.status === 'PROCESSING'
-                                      ? 'bg-amber-500'
-                                      : 'bg-destructive',
-                            )}
-                            title={`Trạng thái: ${asset.status}`}
-                        />
-                    </button>
+                    )}
 
                     <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2.5">
-                            <button
-                                type="button"
-                                onClick={() => onViewDetails(asset)}
-                                className="truncate text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:underline focus-visible:outline-none"
-                            >
-                                {asset.name}
-                            </button>
+                            {actions ? (
+                                <button
+                                    type="button"
+                                    onClick={() => actions.onViewDetails(actions.asset)}
+                                    className="truncate text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:underline focus-visible:outline-none"
+                                >
+                                    {asset.name}
+                                </button>
+                            ) : (
+                                <p className="truncate font-semibold text-base text-foreground">
+                                    {asset.name}
+                                </p>
+                            )}
 
                             <Badge
                                 tone="neutral"
@@ -126,12 +146,14 @@ function AdminLibraryItem({
                                 </Badge>
                             )}
 
-                            <Badge
-                                tone="info"
-                                className="h-5 justify-center px-1.5 text-center font-normal text-[11px] leading-none"
-                            >
-                                .{asset.format.toUpperCase()}
-                            </Badge>
+                            {asset.format && (
+                                <Badge
+                                    tone="info"
+                                    className="h-5 justify-center px-1.5 text-center font-normal text-[11px] leading-none"
+                                >
+                                    .{asset.format.toUpperCase()}
+                                </Badge>
+                            )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
@@ -154,62 +176,67 @@ function AdminLibraryItem({
                     </div>
                 </div>
 
-                {/* Cụm 4 nút hành động tinh tế chuẩn A11y & Design tokens */}
-                <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-                    {/* 1. Xem chi tiết */}
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground transition-colors hover:bg-hover hover:text-foreground active:bg-selected"
-                        onClick={() => onViewDetails(asset)}
-                        title="Xem chi tiết tài nguyên"
-                        aria-label="Xem chi tiết tài nguyên"
-                    >
-                        <Eye className="size-4" />
-                    </Button>
+                {actions ? (
+                    <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+                        {/* 1. Xem chi tiết */}
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground transition-colors hover:bg-hover hover:text-foreground active:bg-selected"
+                            onClick={() => actions.onViewDetails(actions.asset)}
+                            title="Xem chi tiết tài nguyên"
+                            aria-label="Xem chi tiết tài nguyên"
+                        >
+                            <Eye className="size-4" />
+                        </Button>
 
-                    {/* 2. Sửa thông tin */}
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground transition-colors hover:bg-hover hover:text-foreground active:bg-selected"
-                        onClick={() => onEdit(asset)}
-                        title="Chỉnh sửa thông tin"
-                        aria-label="Chỉnh sửa thông tin"
-                    >
-                        <Pencil className="size-4" />
-                    </Button>
+                        {/* 2. Sửa thông tin */}
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground transition-colors hover:bg-hover hover:text-foreground active:bg-selected"
+                            onClick={() => actions.onEdit(actions.asset)}
+                            title="Chỉnh sửa thông tin"
+                            aria-label="Chỉnh sửa thông tin"
+                        >
+                            <Pencil className="size-4" />
+                        </Button>
 
-                    {/* 3. Mở tệp gốc ngoài tab mới */}
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground transition-colors hover:bg-hover hover:text-foreground active:bg-selected"
-                        asChild
-                        title="Mở tệp gốc ngoài tab mới"
-                        aria-label="Mở tệp gốc ngoài tab mới"
-                    >
-                        <a href={asset.url} target="_blank" rel="noopener noreferrer">
-                            <ExternalLink className="size-4" />
-                        </a>
-                    </Button>
+                        {/* 3. Mở tệp gốc ngoài tab mới */}
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground transition-colors hover:bg-hover hover:text-foreground active:bg-selected"
+                            asChild
+                            title="Mở tệp gốc ngoài tab mới"
+                            aria-label="Mở tệp gốc ngoài tab mới"
+                        >
+                            <a href={actions.asset.url} target="_blank" rel="noopener noreferrer">
+                                <ExternalLink className="size-4" />
+                            </a>
+                        </Button>
 
-                    {/* 4. Xóa khỏi thư viện */}
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                        onClick={() => onDelete(asset)}
-                        title="Xóa khỏi thư viện dùng chung"
-                        aria-label="Xóa khỏi thư viện dùng chung"
-                    >
-                        <Trash2 className="size-4" />
-                    </Button>
-                </div>
+                        {/* 4. Xóa khỏi thư viện */}
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                            onClick={() => actions.onDelete(actions.asset)}
+                            title="Xóa khỏi thư viện dùng chung"
+                            aria-label="Xóa khỏi thư viện dùng chung"
+                        >
+                            <Trash2 className="size-4" />
+                        </Button>
+                    </div>
+                ) : (
+                    <Badge tone="warning" role="status" className="w-fit shrink-0">
+                        Đang xử lý
+                    </Badge>
+                )}
             </div>
 
             {/* Hàng dưới: Metadata & Tags chi tiết */}
@@ -223,7 +250,7 @@ function AdminLibraryItem({
                     <span className="inline-flex items-center gap-1.5">
                         <Calendar className="h-3.5 w-3.5 text-muted-foreground/80" />
                         <span>
-                            Thêm ngày:{' '}
+                            {actions ? 'Thêm ngày:' : 'Tải lên:'}{' '}
                             <strong className="font-medium text-foreground/90">
                                 {adminDate(asset.createdAt)}
                             </strong>
@@ -274,6 +301,8 @@ export function AdminLibraryPage() {
     const { user } = useAuth();
     const [params] = useSearchParams();
     const query = readLibrarySearch(params);
+    const cache = useQueryClient();
+    const [queuedUploads, setQueuedUploads] = useState<QueuedLibraryUpload[]>([]);
 
     const [modalState, setModalState] = useState<{
         type: ModalType;
@@ -285,6 +314,50 @@ export function AdminLibraryPage() {
         queryKey: libraryKeys.list(user?.id || '', query),
         queryFn: ({ signal }) => libraryApi.library(query, signal),
     });
+
+    const settledUploads = useQueries({
+        queries: queuedUploads.map(({ id }) =>
+            queryOptions({
+                queryKey: assetKeys.detail(user?.id || '', id),
+                queryFn: ({ signal }) => assetsApi.detail(id, signal),
+                refetchInterval: ({ state }) => {
+                    if (state.data && state.data.status !== 'PROCESSING') return false;
+                    return state.status === 'error' ? 10000 : 2000;
+                },
+            }),
+        ),
+        combine: (results) =>
+            results.flatMap(({ data }) => (data && data.status !== 'PROCESSING' ? [data] : [])),
+    });
+    const { refetch: refreshLibrary } = list;
+    useEffect(() => {
+        if (!settledUploads.length) return;
+        const finished = new Set(settledUploads.map(({ id }) => id));
+        const removeFinished = () =>
+            setQueuedUploads((assets) => assets.filter(({ id }) => !finished.has(id)));
+        for (const { id, name, status, scope } of settledUploads) {
+            const toastId = `library-publish-${id}`;
+            if (status === 'FAILED') {
+                toast.error(`Không xử lý được tài nguyên "${name}". Hãy kiểm tra tệp và tải lại.`, {
+                    id: toastId,
+                });
+            } else if (status === 'READY' && scope === 'library') {
+                toast.success(`Đã thêm tài nguyên "${name}" vào thư viện dùng chung.`, {
+                    id: toastId,
+                });
+            } else if (status === 'READY') {
+                toast.error(`Chưa thêm được tài nguyên "${name}" vào thư viện dùng chung.`, {
+                    id: toastId,
+                });
+            }
+        }
+        if (settledUploads.some(({ status, scope }) => status === 'READY' && scope === 'library')) {
+            void refreshLibrary().then(removeFinished);
+            void cache.invalidateQueries({ queryKey: profileKey(user?.id || '') });
+        } else {
+            removeFinished();
+        }
+    }, [cache, refreshLibrary, settledUploads, user?.id]);
 
     const categories = useQuery({
         queryKey: assetKeys.categories(user?.id || ''),
@@ -460,8 +533,23 @@ export function AdminLibraryPage() {
                         />
                     </div>
 
-                    {list.data.data.length ? (
+                    {list.data.data.length || queuedUploads.length ? (
                         <ul className="list-none space-y-3 p-0">
+                            {queuedUploads
+                                .filter(
+                                    ({ id }) => !list.data.data.some((asset) => asset.id === id),
+                                )
+                                .map((asset) => (
+                                    <AdminLibraryItem
+                                        key={asset.id}
+                                        asset={asset}
+                                        categoryName={
+                                            asset.categoryId
+                                                ? categoryMap.get(asset.categoryId)
+                                                : undefined
+                                        }
+                                    />
+                                ))}
                             {list.data.data.map((asset) => (
                                 <AdminLibraryItem
                                     key={asset.id}
@@ -510,6 +598,11 @@ export function AdminLibraryPage() {
                     initialUpload={modalState.type === 'upload'}
                     onClose={closeModal}
                     onSuccess={() => void list.refetch()}
+                    onUploadQueued={(asset) =>
+                        setQueuedUploads((assets) =>
+                            assets.some(({ id }) => id === asset.id) ? assets : [asset, ...assets],
+                        )
+                    }
                 />
             )}
 

@@ -4,12 +4,9 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { assetKeys, assetStatusLabels, assetsApi, assetTypeLabels } from '@/features/assets';
 import { useAuth } from '@/features/auth';
-import { AssetUploadView } from '@/features/scene/ui/AssetUploadView';
+import { AssetUploadView, type QueuedLibraryUpload } from '@/features/scene/ui/AssetUploadView';
 import { errorMessage } from '@/shared/api/errors';
-import {
-    type CreateLibraryAssetBody,
-    CreateLibraryAssetBodySchema,
-} from '@/shared/contracts/api/admin.schema';
+import { CreateLibraryAssetBodySchema } from '@/shared/contracts/api/admin.schema';
 import type { Asset } from '@/shared/contracts/dto.schema';
 import { type AssetType, AssetTypeSchema } from '@/shared/contracts/enums.schema';
 import { AUDIO_TAG_OPTIONS, audioKindFromTags } from '@/shared/scene/audio-kind';
@@ -42,11 +39,14 @@ const uploadTypes = AssetTypeSchema.options.map((type) => ({
     label: assetTypeLabels[type],
 }));
 
+const libraryFieldsSchema = CreateLibraryAssetBodySchema.omit({ assetId: true });
+
 export interface LibraryAssetCreateModalProps {
     isOpen: boolean;
     initialUpload?: boolean;
     onClose: () => void;
     onSuccess?: (createdAssetId?: string) => void;
+    onUploadQueued?: (asset: QueuedLibraryUpload) => void;
 }
 
 export function LibraryAssetCreateModal({
@@ -54,6 +54,7 @@ export function LibraryAssetCreateModal({
     initialUpload = false,
     onClose,
     onSuccess,
+    onUploadQueued,
 }: LibraryAssetCreateModalProps) {
     const { user } = useAuth();
     const queryClient = useQueryClient();
@@ -149,69 +150,71 @@ export function LibraryAssetCreateModal({
         setApiError(null);
     };
 
-    // Mutation thực hiện promote tài nguyên vào thư viện
-    const promoteMutation = useMutation({
-        mutationFn: async (asset: Asset) => {
-            if (asset.status !== 'READY' || asset.scope !== 'mine')
-                throw new Error('Vui lòng chọn một tài nguyên cá nhân đã sẵn sàng.');
-            const errors: Record<string, string> = {};
-            const trimmedName = name.trim();
-            const trimmedLicense = license.trim();
-            const trimmedAuthor = authorName.trim();
-            const trimmedSource = sourceUrl.trim();
+    function validateFields(type: AssetType) {
+        setApiError(null);
+        const errors: Record<string, string> = {};
+        if (!name.trim()) errors.name = 'Tên tài nguyên không được để trống';
+        if (!license.trim()) errors.license = 'Giấy phép không được để trống';
+        if (!authorName.trim()) errors.authorName = 'Tác giả gốc không được để trống';
+        setFieldErrors(errors);
+        if (Object.keys(errors).length) return null;
 
-            if (!trimmedName) errors.name = 'Tên tài nguyên không được để trống';
-            if (!trimmedLicense) errors.license = 'Giấy phép không được để trống';
-            if (!trimmedAuthor) errors.authorName = 'Tác giả gốc không được để trống';
-
-            if (Object.keys(errors).length > 0) {
-                setFieldErrors(errors);
-                throw new Error('Vui lòng kiểm tra lại các trường thông tin');
-            }
-
-            const rawTags =
-                asset.type === 'AUDIO'
+        const parsed = libraryFieldsSchema.safeParse({
+            name: name.trim(),
+            categoryId: categoryId || null,
+            license: license.trim(),
+            authorName: authorName.trim(),
+            sourceUrl: sourceUrl.trim() || undefined,
+            tags:
+                type === 'AUDIO'
                     ? [tags.trim()]
                     : tags
                           .split(',')
-                          .map((t) => t.trim())
-                          .filter(Boolean);
+                          .map((tag) => tag.trim())
+                          .filter(Boolean),
+        });
+        if (!parsed.success) {
+            setApiError(errorMessage(parsed.error));
+            return null;
+        }
+        return parsed.data;
+    }
 
-            const payload: CreateLibraryAssetBody = {
-                assetId: asset.id,
-                name: trimmedName,
-                categoryId: categoryId || null,
-                license: trimmedLicense,
-                authorName: trimmedAuthor,
-                sourceUrl: trimmedSource || undefined,
-                tags: rawTags,
-            };
+    function finishPromotion(result: Asset) {
+        toast.success(`Đã thêm tài nguyên "${result.name}" vào thư viện dùng chung.`, {
+            id: `library-publish-${result.id}`,
+        });
+        void queryClient.invalidateQueries({ queryKey: ['admin'] });
+        void queryClient.invalidateQueries({ queryKey: assetKeys.all });
+        onSuccess?.(result.id);
+        handleClose();
+    }
 
-            const parsed = CreateLibraryAssetBodySchema.safeParse(payload);
-            if (!parsed.success) {
-                throw new Error(errorMessage(parsed.error));
+    const promoteMutation = useMutation({
+        mutationFn: async (body: Parameters<typeof libraryApi.promote>[0]) => {
+            try {
+                return await libraryApi.promote(body);
+            } catch (cause) {
+                // The server only moves a personal asset once, under a row lock.
+                const current = await assetsApi.detail(body.assetId).catch(() => null);
+                if (current?.scope === 'library') return current;
+                throw new Error(errorMessage(cause));
             }
-
-            return libraryApi.promote(parsed.data);
         },
-        onSuccess: (result) => {
-            toast.success(
-                `Đã thêm tài nguyên "${result.name}" vào thư viện dùng chung thành công!`,
-            );
-            void queryClient.invalidateQueries({ queryKey: ['admin'] });
-            void queryClient.invalidateQueries({ queryKey: assetKeys.all });
-            onSuccess?.(result.id);
-            handleClose();
-        },
+        onSuccess: finishPromotion,
         onError: (err: unknown) => {
             setApiError(errorMessage(err));
         },
     });
 
     const promote = (asset: Asset) => {
-        setFieldErrors({});
-        setApiError(null);
-        promoteMutation.mutate(asset);
+        if (asset.status !== 'READY') return;
+        if (asset.scope === 'library') {
+            finishPromotion(asset);
+            return;
+        }
+        const fields = validateFields(asset.type);
+        if (fields) promoteMutation.mutate({ assetId: asset.id, ...fields });
     };
 
     const categories = categoriesQuery.data || [];
@@ -236,26 +239,6 @@ export function LibraryAssetCreateModal({
     function renderFields(type: AssetType, disabled: boolean) {
         return (
             <FieldGroup className={uploadType ? 'gap-3!' : 'gap-4'}>
-                {uploadType && (
-                    <Field>
-                        <FieldLabel htmlFor="library-upload-type">Loại tài nguyên</FieldLabel>
-                        <FormSelect
-                            id="library-upload-type"
-                            value={uploadType}
-                            options={uploadTypes}
-                            disabled={disabled}
-                            onValueChange={(value) => {
-                                const nextType = AssetTypeSchema.parse(value);
-                                leaveUpload(() => {
-                                    setName('');
-                                    setTags(nextType === 'AUDIO' ? 'bgm' : '');
-                                    setUploadType(nextType);
-                                });
-                            }}
-                        />
-                    </Field>
-                )}
-
                 {/* Tên tài nguyên */}
                 <Field>
                     <FieldLabel htmlFor="promote-asset-name">
@@ -417,11 +400,32 @@ export function LibraryAssetCreateModal({
                         key={uploadType}
                         type={uploadType}
                         pending={promoteMutation.isPending}
+                        typeField={
+                            <Field>
+                                <FieldLabel htmlFor="library-upload-type">
+                                    Loại tài nguyên
+                                </FieldLabel>
+                                <FormSelect
+                                    id="library-upload-type"
+                                    value={uploadType}
+                                    options={uploadTypes}
+                                    disabled={uploadBusy || promoteMutation.isPending}
+                                    onValueChange={(value) => {
+                                        const nextType = AssetTypeSchema.parse(value);
+                                        leaveUpload(() => {
+                                            setName('');
+                                            setTags(nextType === 'AUDIO' ? 'bgm' : '');
+                                            setUploadType(nextType);
+                                        });
+                                    }}
+                                />
+                            </Field>
+                        }
                         library={{
-                            fields: renderFields(
-                                uploadType,
-                                uploadBusy || promoteMutation.isPending,
-                            ),
+                            fields: (disabled) => renderFields(uploadType, disabled),
+                            getFields: () => validateFields(uploadType),
+                            onQueued: onUploadQueued,
+                            onDismiss: handleClose,
                             onFileNameChange: setName,
                         }}
                         onChoose={promote}
@@ -620,7 +624,7 @@ export function LibraryAssetCreateModal({
             {discardUpload && (
                 <ConfirmationDialog
                     title="Bỏ tệp đang chọn?"
-                    description="Tệp này chưa được thêm vào kho cá nhân."
+                    description="Tệp đang chọn và các thông tin chưa gửi sẽ bị bỏ."
                     busy={false}
                     onClose={() => setDiscardUpload(null)}
                 >

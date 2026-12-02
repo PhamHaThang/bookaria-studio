@@ -109,7 +109,7 @@ export function AssetMetadataEditor({
             aria-busy={saving}
         >
             <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0">
-                <FieldGroup>
+                <FieldGroup className="gap-3">
                     {asset.type === 'MODEL' && captureActionRef && (
                         <ModelThumbnailField
                             src={thumbnailDraft?.dataUrl ?? asset.thumbnailUrl}
@@ -154,14 +154,20 @@ export function AssetMetadataEditor({
                             </>
                         )}
                     </Field>
-                    <Field>
-                        <FieldLabel htmlFor={`${formId}-author`}>Tác giả</FieldLabel>
-                        <Input id={`${formId}-author`} {...field('authorName')} maxLength={150} />
-                    </Field>
-                    <Field>
-                        <FieldLabel htmlFor={`${formId}-license`}>Giấy phép</FieldLabel>
-                        <Input id={`${formId}-license`} {...field('license')} maxLength={50} />
-                    </Field>
+                    <div className="grid min-w-0 @min-[340px]/field-group:grid-cols-2 grid-cols-1 gap-3">
+                        <Field>
+                            <FieldLabel htmlFor={`${formId}-author`}>Tác giả</FieldLabel>
+                            <Input
+                                id={`${formId}-author`}
+                                {...field('authorName')}
+                                maxLength={150}
+                            />
+                        </Field>
+                        <Field>
+                            <FieldLabel htmlFor={`${formId}-license`}>Giấy phép</FieldLabel>
+                            <Input id={`${formId}-license`} {...field('license')} maxLength={50} />
+                        </Field>
+                    </div>
                     <Field>
                         <FieldLabel htmlFor={`${formId}-source`}>Đường dẫn nguồn</FieldLabel>
                         <Input

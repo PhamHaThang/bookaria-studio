@@ -182,11 +182,7 @@ export function ModelThumbnailField({
                                 Chọn ảnh…
                             </Button>
                         </div>
-                        {!disabled && (
-                            <p className="m-0 text-muted-foreground text-xs leading-4">
-                                {hintText}
-                            </p>
-                        )}
+                        <p className="m-0 text-muted-foreground text-xs leading-4">{hintText}</p>
                     </div>
                 </fieldset>
             </Field>
@@ -214,17 +210,16 @@ export function ModelThumbnailField({
                             />
                         </div>
                         <DialogFooter className="flex-row justify-end gap-2">
-                            {!disabled && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => fileInput.current?.click()}
-                                >
-                                    <ImagePlus data-icon="inline-start" aria-hidden="true" />
-                                    Chọn ảnh khác…
-                                </Button>
-                            )}
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={disabled}
+                                onClick={() => fileInput.current?.click()}
+                            >
+                                <ImagePlus data-icon="inline-start" aria-hidden="true" />
+                                Chọn ảnh khác…
+                            </Button>
                             <Button type="button" size="sm" onClick={() => setPreviewOpen(false)}>
                                 Đóng
                             </Button>
