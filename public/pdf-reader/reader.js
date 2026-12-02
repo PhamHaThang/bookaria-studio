@@ -22,6 +22,8 @@ const configuredR2Origin = (() => {
 })();
 const allowedOrigins = new Set([
     location.origin,
+    'https://media.bookaria.id.vn',
+    'https://media-dev.bookaria.id.vn',
     ...(configuredR2Origin ? [configuredR2Origin] : []),
 ]);
 let started = false;
