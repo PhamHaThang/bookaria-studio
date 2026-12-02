@@ -1,5 +1,5 @@
 import { Maximize, Pause, Play, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -20,8 +20,10 @@ import {
     PopoverTitle,
     PopoverTrigger,
 } from '@/shared/ui/primitives/popover';
+import { Slider } from '@/shared/ui/primitives/slider';
 import { Spinner } from '@/shared/ui/primitives/spinner';
 import { formatBytes } from '../../../shared/lib/format';
+import { captureCanvasSquareThumbnail } from '../model/model-thumbnail';
 import {
     applyPreviewPlacement,
     fitPreviewCamera,
@@ -52,11 +54,25 @@ function disposeTree(root: THREE.Object3D) {
     for (const material of materials) material.dispose();
     for (const geometry of geometries) geometry.dispose();
 }
-export type ModelPreviewOptions = { controlsTarget?: HTMLElement | null; fileSize?: number };
+export type CapturedModelThumbnail = { dataUrl: string; source: 'auto' | 'manual' };
+export type ModelPreviewOptions = {
+    controlsTarget?: HTMLElement | null;
+    toolsTarget?: HTMLElement | null;
+    fileSize?: number;
+    captureMode?: boolean;
+    autoCapture?: boolean;
+    onThumbnailCapture?: (capture: CapturedModelThumbnail) => void;
+    captureActionRef?: MutableRefObject<(() => boolean) | null>;
+};
 export default function ModelPreview({
     url,
     controlsTarget,
+    toolsTarget,
     fileSize,
+    captureMode = false,
+    autoCapture,
+    onThumbnailCapture,
+    captureActionRef,
 }: { url: string } & ModelPreviewOptions) {
     const host = useRef<HTMLDivElement>(null),
         runtime = useRef<{
@@ -64,29 +80,75 @@ export default function ModelPreview({
             place: (placement: PreviewPlacement) => void;
             play: (name: string) => void;
             pause: (paused: boolean) => void;
+            scrub: (seconds: number) => void;
+            time: () => number;
             background: (color: string) => void;
+            capture: (source: 'auto' | 'manual') => boolean;
         } | null>(null);
     const [info, setInfo] = useState<{ triangles: number; clips: string[] } | null>(null),
         [error, setError] = useState<string | null>(null),
         [clip, setClip] = useState(''),
         [playing, setPlaying] = useState(false),
+        [clipDuration, setClipDuration] = useState(0),
+        [clipTime, setClipTime] = useState(0),
         [background, setBackground] = useState(''),
+        [flash, setFlash] = useState(false),
         [placement, setPlacement] = useState({ scale: '100', x: '0', y: '0', z: '0' });
     const backgroundRef = useRef(background);
     backgroundRef.current = background;
+    const captureModeRef = useRef(captureMode);
+    captureModeRef.current = captureMode;
+    const canCaptureRef = useRef(Boolean(captureActionRef));
+    canCaptureRef.current = Boolean(captureActionRef);
+    const autoCaptureRef = useRef(autoCapture ?? captureMode);
+    autoCaptureRef.current = autoCapture ?? captureMode;
+    const onThumbnailCaptureRef = useRef(onThumbnailCapture);
+    onThumbnailCaptureRef.current = onThumbnailCapture;
     const validPlacement = useRef<PreviewPlacement>({ scale: 1, x: 0, y: 0, z: 0 });
+    const flashTimer = useRef<number | null>(null);
+    const triggerCaptureFlash = useCallback(() => {
+        setFlash(true);
+        if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+        flashTimer.current = window.setTimeout(() => setFlash(false), 180);
+    }, []);
+    useEffect(() => {
+        if (!captureActionRef) return;
+        captureActionRef.current = () => runtime.current?.capture('manual') ?? false;
+        return () => {
+            captureActionRef.current = null;
+        };
+    }, [captureActionRef]);
+    useEffect(
+        () => () => {
+            if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+        },
+        [],
+    );
+    useEffect(() => {
+        if (!playing || !clip || clipDuration <= 0) return;
+        const interval = window.setInterval(() => {
+            if (runtime.current) setClipTime(runtime.current.time());
+        }, 100);
+        return () => window.clearInterval(interval);
+    }, [playing, clip, clipDuration]);
     useEffect(() => {
         setInfo(null);
         setError(null);
         setClip('');
         setPlaying(false);
+        setClipDuration(0);
+        setClipTime(0);
         setPlacement({ scale: '100', x: '0', y: '0', z: '0' });
         validPlacement.current = { scale: 1, x: 0, y: 0, z: 0 };
         const element = host.current;
         if (!element) return;
         let renderer: THREE.WebGLRenderer;
         try {
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                alpha: true,
+                preserveDrawingBuffer: captureModeRef.current || canCaptureRef.current,
+            });
         } catch {
             setError('Không mở được trình xem 3D. Hãy bật tăng tốc đồ họa trong trình duyệt.');
             return;
@@ -115,7 +177,12 @@ export default function ModelPreview({
             root: THREE.Object3D | null = null,
             mixer: THREE.AnimationMixer | null = null;
         let framed: THREE.Group | null = null,
-            lastFit = 0;
+            lastFit = 0,
+            autoCaptured = false;
+        const resolveBackgroundColor = () =>
+            backgroundRef.current ||
+            getComputedStyle(element).getPropertyValue('--editor-ground').trim() ||
+            '#ffffff';
         camera.position.set(2.6, 1.7, 2.6);
         orbit.target.set(0, 0.5, 0);
         orbit.update();
@@ -158,6 +225,21 @@ export default function ModelPreview({
             mixer?.update(Math.min(clock.getDelta(), 0.1));
             orbit.update();
             renderer.render(scene, camera);
+            if (
+                captureModeRef.current &&
+                autoCaptureRef.current &&
+                !autoCaptured &&
+                framed &&
+                renderer.domElement.width > 0 &&
+                renderer.domElement.height > 0
+            ) {
+                autoCaptured = true;
+                try {
+                    runtime.current?.capture('auto');
+                } catch {
+                    /* Automatic capture falls back gracefully to manual capture or worker rendering. */
+                }
+            }
         });
         void (async () => {
             try {
@@ -200,7 +282,29 @@ export default function ModelPreview({
                         if (framed) applyPreviewPlacement(framed, base, placement);
                     },
                     pause(paused) {
-                        if (action) action.paused = paused;
+                        if (action) {
+                            action.paused = paused;
+                            if (paused) {
+                                const duration = action.getClip().duration;
+                                setClipTime(duration > 0 ? action.time % duration : 0);
+                            }
+                        }
+                    },
+                    scrub(seconds) {
+                        if (!action || !mixer) return;
+                        const duration = action.getClip().duration;
+                        const clamped = Math.max(0, Math.min(seconds, duration));
+                        action.enabled = true;
+                        action.play();
+                        action.paused = true;
+                        action.time = clamped;
+                        mixer.update(0);
+                        setClipTime(clamped);
+                    },
+                    time() {
+                        if (!action) return 0;
+                        const duration = action.getClip().duration;
+                        return duration > 0 ? action.time % duration : 0;
                     },
                     background(color) {
                         scene.background = new THREE.Color(
@@ -216,7 +320,33 @@ export default function ModelPreview({
                         action = animation && mixer ? mixer.clipAction(animation) : null;
                         action?.play();
                         mixer?.update(0);
+                        setClipDuration(animation?.duration ?? 0);
+                        setClipTime(0);
                         reset();
+                    },
+                    capture(source) {
+                        if (!framed || disposed) return false;
+                        const cleanBg = resolveBackgroundColor();
+                        const dataUrl = captureCanvasSquareThumbnail(
+                            renderer.domElement,
+                            () => {
+                                const previousBackground = scene.background;
+                                const wasGridVisible = grid.visible;
+                                grid.visible = false;
+                                scene.background = new THREE.Color(cleanBg);
+                                orbit.update();
+                                renderer.render(scene, camera);
+                                return () => {
+                                    grid.visible = wasGridVisible;
+                                    scene.background = previousBackground;
+                                    renderer.render(scene, camera);
+                                };
+                            },
+                            cleanBg,
+                        );
+                        onThumbnailCaptureRef.current?.({ dataUrl, source });
+                        if (source === 'manual') triggerCaptureFlash();
+                        return true;
                     },
                 };
                 setInfo({
@@ -266,7 +396,7 @@ export default function ModelPreview({
             renderer.forceContextLoss();
             renderer.domElement.remove();
         };
-    }, [url]);
+    }, [url, triggerCaptureFlash]);
     useEffect(() => {
         if (info) runtime.current?.background(background);
     }, [background, info]);
@@ -309,9 +439,9 @@ export default function ModelPreview({
                 </Button>
             </PopoverTrigger>
             <PopoverContent
-                side="top"
+                side={toolsTarget ? 'bottom' : 'top'}
                 align="end"
-                sideOffset={12}
+                sideOffset={toolsTarget ? 8 : 12}
                 className="w-80 gap-4 p-4"
                 aria-label="Điều chỉnh mô hình"
                 onEscapeKeyDown={(event) => event.stopPropagation()}
@@ -371,40 +501,62 @@ export default function ModelPreview({
         </Popover>
     );
     const animationControls = (
-        <fieldset className="flex min-w-0 flex-col gap-2">
+        <fieldset className="flex min-w-0 flex-wrap items-center gap-2">
             <legend className={controlsTarget ? 'mb-2 font-semibold text-sm' : 'sr-only'}>
                 Animation
             </legend>
             {info?.clips.length ? (
-                <div className="flex min-w-0 items-center gap-2">
-                    <FormSelect
-                        className="m-0 w-44"
-                        aria-label="Xem thử animation"
-                        value={clip}
-                        onValueChange={(value) => {
-                            setClip(value);
-                            setPlaying(Boolean(value));
-                            runtime.current?.play(value);
-                        }}
-                        options={[
-                            { value: '', label: 'Chọn animation' },
-                            ...info.clips.map((name) => ({ value: name, label: name })),
-                        ]}
-                    />
-                    <Button
-                        variant="secondary"
-                        size="icon"
-                        className="size-[var(--control-height)]"
-                        disabled={!clip}
-                        aria-label={playing ? 'Tạm dừng animation' : 'Phát animation'}
-                        onClick={() => {
-                            runtime.current?.pause(playing);
-                            setPlaying(!playing);
-                        }}
-                    >
-                        {playing ? <Pause /> : <Play />}
-                    </Button>
-                </div>
+                <>
+                    <div className="flex min-w-0 items-center gap-2">
+                        <FormSelect
+                            className="m-0 w-36 sm:w-44"
+                            aria-label="Xem thử animation"
+                            value={clip}
+                            onValueChange={(value) => {
+                                setClip(value);
+                                setPlaying(Boolean(value));
+                                runtime.current?.play(value);
+                            }}
+                            options={[
+                                { value: '', label: 'Chọn animation' },
+                                ...info.clips.map((name) => ({ value: name, label: name })),
+                            ]}
+                        />
+                        <Button
+                            variant="secondary"
+                            size="icon"
+                            className="size-[var(--control-height)]"
+                            disabled={!clip}
+                            aria-label={playing ? 'Tạm dừng animation' : 'Phát animation'}
+                            onClick={() => {
+                                runtime.current?.pause(playing);
+                                setPlaying(!playing);
+                            }}
+                        >
+                            {playing ? <Pause /> : <Play />}
+                        </Button>
+                    </div>
+                    {captureMode && clip && clipDuration > 0 && (
+                        <div className="flex items-center gap-2">
+                            <Slider
+                                className="min-h-8 w-24 sm:w-28"
+                                min={0}
+                                max={clipDuration}
+                                step={Math.max(clipDuration / 100, 0.01)}
+                                value={[clipTime]}
+                                aria-label="Tua khung hình animation"
+                                onValueChange={([nextTime]) => {
+                                    if (nextTime === undefined) return;
+                                    setPlaying(false);
+                                    runtime.current?.scrub(nextTime);
+                                }}
+                            />
+                            <span className="text-muted-foreground text-xs tabular-nums">
+                                {clipTime.toFixed(1)}s/{clipDuration.toFixed(1)}s
+                            </span>
+                        </div>
+                    )}
+                </>
             ) : (
                 <p className="text-muted-foreground text-xs">
                     {info
@@ -414,88 +566,150 @@ export default function ModelPreview({
             )}
         </fieldset>
     );
+    const backgroundControls = (
+        <fieldset className="m-0 mr-1 flex items-center gap-1.5 border-0 p-0">
+            <legend className="sr-only">Màu nền khung chụp</legend>
+            {[
+                { color: '', label: 'Theo giao diện' },
+                { color: '#ffffff', label: 'Trắng' },
+                { color: '#e5e7eb', label: 'Xám nhạt' },
+                { color: '#252525', label: 'Tối' },
+            ].map(({ color, label }) => {
+                const selected = background === color;
+                return (
+                    <button
+                        key={color}
+                        type="button"
+                        disabled={!info}
+                        aria-label={`Màu nền: ${label}`}
+                        title={`Màu nền: ${label}`}
+                        aria-pressed={selected}
+                        onClick={() => setBackground(color)}
+                        className={cn(
+                            'size-5 shrink-0 cursor-pointer rounded-full border border-border shadow-2xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[transform,box-shadow]',
+                            selected
+                                ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface'
+                                : 'hover:not-disabled:scale-110',
+                        )}
+                        style={{ backgroundColor: color || 'var(--editor-ground)' }}
+                    />
+                );
+            })}
+        </fieldset>
+    );
+    const toolControls = (
+        <>
+            {(captureMode || controlsTarget) && backgroundControls}
+            {placementControls}
+            <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Vừa khung mô hình"
+                title="Vừa khung mô hình"
+                onClick={() => runtime.current?.reset()}
+            >
+                <Maximize />
+            </Button>
+        </>
+    );
     return (
-        <div className="flex h-full min-h-0 flex-col">
+        <div className="@container flex h-full min-h-0 flex-col">
             <div
                 ref={host}
-                className="relative min-h-0 flex-1 [&_canvas]:absolute [&_canvas]:inset-0 [&_canvas]:size-full"
+                className="relative min-h-0 flex-1 [container-type:size] [&_canvas]:absolute [&_canvas]:inset-0 [&_canvas]:size-full"
                 role="img"
                 aria-label="Xem trước mô hình 3D"
-            />
-            <div className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 border-border border-t bg-surface px-4 py-2">
-                {fileSize !== undefined && (
-                    <div className="flex flex-col gap-1 text-xs">
-                        <span className="font-medium">Dung lượng</span>
-                        <span className="text-muted-foreground tabular-nums">
-                            {formatBytes(fileSize)}
-                        </span>
+            >
+                {captureMode && info && !error && (
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 z-10 grid place-items-center"
+                    >
+                        <div
+                            className={cn(
+                                'relative aspect-square h-[min(100cqw,100cqh)] w-[min(100cqw,100cqh)] p-3 motion-safe:transition-colors motion-safe:duration-150',
+                                flash && 'bg-white/30',
+                            )}
+                        >
+                            <div className="relative size-full rounded-sm border border-foreground/15 border-dashed">
+                                <span className="absolute -top-0.5 -left-0.5 size-3.5 rounded-tl-xs border-primary/80 border-t-2 border-l-2" />
+                                <span className="absolute -top-0.5 -right-0.5 size-3.5 rounded-tr-xs border-primary/80 border-t-2 border-r-2" />
+                                <span className="absolute -bottom-0.5 -left-0.5 size-3.5 rounded-bl-xs border-primary/80 border-b-2 border-l-2" />
+                                <span className="absolute -right-0.5 -bottom-0.5 size-3.5 rounded-br-xs border-primary/80 border-r-2 border-b-2" />
+                                <span className="absolute top-2 left-2 rounded bg-surface/85 px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground shadow-xs backdrop-blur-xs">
+                                    Khung ảnh bìa 1:1
+                                </span>
+                            </div>
+                        </div>
                     </div>
                 )}
-                {error ? (
-                    <>
-                        <Feedback error={error} errorMode="toast" />
-                        <span className="text-muted-foreground text-sm">
-                            Chưa đọc được mô hình.
-                        </span>
-                    </>
-                ) : !info ? (
-                    <span
-                        role="status"
-                        className="flex items-center gap-2 text-muted-foreground text-sm"
-                    >
-                        <Spinner />
-                        Đang đọc mô hình…
-                    </span>
-                ) : (
-                    <>
-                        <div className="flex flex-col gap-1 text-xs">
-                            <span className="font-medium">Hình học</span>
+            </div>
+            <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-border border-t bg-surface px-4 py-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
+                    {fileSize !== undefined && (
+                        <div className="flex shrink-0 flex-col gap-0.5 text-xs">
+                            <span className="font-medium">Dung lượng</span>
                             <span className="text-muted-foreground tabular-nums">
-                                {info.triangles.toLocaleString('vi-VN')} tam giác
+                                {formatBytes(fileSize)}
                             </span>
                         </div>
-                        {!controlsTarget && info.clips.length > 0 && animationControls}
-                    </>
+                    )}
+                    {error ? (
+                        <div className="flex items-center gap-2">
+                            <Feedback error={error} errorMode="toast" />
+                            <span className="text-muted-foreground text-sm">
+                                Chưa đọc được mô hình.
+                            </span>
+                        </div>
+                    ) : !info ? (
+                        <span
+                            role="status"
+                            className="flex items-center gap-2 text-muted-foreground text-sm"
+                        >
+                            <Spinner />
+                            Đang đọc mô hình…
+                        </span>
+                    ) : (
+                        <>
+                            <div className="flex shrink-0 flex-col gap-0.5 text-xs">
+                                <span className="font-medium">Hình học</span>
+                                <span className="text-muted-foreground tabular-nums">
+                                    {info.triangles.toLocaleString('vi-VN')} tam giác
+                                </span>
+                            </div>
+                            {!controlsTarget && info.clips.length > 0 && animationControls}
+                        </>
+                    )}
+                </div>
+                {!toolsTarget ? (
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                        <span
+                            className={cn(
+                                'mr-1 hidden text-muted-foreground text-xs',
+                                info?.clips.length ? '@min-[920px]:inline' : '@min-[520px]:inline',
+                            )}
+                        >
+                            Kéo để xoay · Cuộn để thu phóng
+                        </span>
+                        {toolControls}
+                    </div>
+                ) : (
+                    <span
+                        className={cn(
+                            'ml-auto hidden shrink-0 text-muted-foreground text-xs',
+                            info?.clips.length
+                                ? clip
+                                    ? '@min-[860px]:inline'
+                                    : '@min-[680px]:inline'
+                                : '@min-[440px]:inline',
+                        )}
+                    >
+                        Kéo để xoay · Cuộn để thu phóng
+                    </span>
                 )}
-                {controlsTarget && (
-                    <fieldset className="flex items-center gap-2" aria-label="Nền xem trước">
-                        <legend className="sr-only">Nền xem trước</legend>
-                        {[
-                            { color: '', label: 'Theo giao diện' },
-                            { color: '#ffffff', label: 'Trắng' },
-                            { color: '#f7f7f7', label: 'Xám nhạt' },
-                            { color: '#252525', label: 'Tối' },
-                        ].map(({ color, label }) => (
-                            <Button
-                                key={color}
-                                variant="plain"
-                                className={cn(
-                                    'size-7 rounded-full border border-border',
-                                    background === color && 'ring-2 ring-primary ring-offset-2',
-                                )}
-                                style={{ backgroundColor: color || 'var(--editor-ground)' }}
-                                aria-label={`Nền ${label.toLowerCase()}`}
-                                aria-pressed={background === color}
-                                onClick={() => setBackground(color)}
-                            />
-                        ))}
-                    </fieldset>
-                )}
-                <span className="ml-auto text-muted-foreground text-xs max-[1100px]:hidden">
-                    Kéo để xoay · Cuộn để thu phóng
-                </span>
-                {placementControls}
-                <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="Vừa khung mô hình"
-                    title="Vừa khung mô hình"
-                    onClick={() => runtime.current?.reset()}
-                >
-                    <Maximize />
-                </Button>
             </div>
             {controlsTarget && createPortal(animationControls, controlsTarget)}
+            {toolsTarget && createPortal(toolControls, toolsTarget)}
         </div>
     );
 }

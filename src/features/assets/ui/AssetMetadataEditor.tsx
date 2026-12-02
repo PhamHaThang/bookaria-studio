@@ -1,7 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, type Ref, useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+    type FormEvent,
+    type Ref,
+    type RefObject,
+    useEffect,
+    useEffectEvent,
+    useRef,
+    useState,
+} from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth';
+import { ModelThumbnailField } from '@/features/scene/ui/ModelThumbnailField';
 import { errorMessage } from '@/shared/api/errors';
 import type { Asset } from '@/shared/contracts/dto.schema';
 import { AUDIO_TAG_OPTIONS, audioKindFromTags } from '@/shared/scene/audio-kind';
@@ -24,16 +33,24 @@ function assetFields(asset: Asset) {
     };
 }
 
+export type ThumbnailDraft = { dataUrl: string; source: 'manual' | 'file' };
+
 export function AssetMetadataEditor({
     asset,
     formId,
     formRef,
+    thumbnailDraft,
+    captureActionRef,
+    onThumbnailChange,
     onStateChange,
     onSaved,
 }: {
     asset: Asset;
     formId: string;
     formRef: Ref<HTMLFormElement>;
+    thumbnailDraft?: ThumbnailDraft | null;
+    captureActionRef?: RefObject<(() => boolean) | null>;
+    onThumbnailChange?: (draft: ThumbnailDraft | null) => void;
     onStateChange: (state: { dirty: boolean; saving: boolean }) => void;
     onSaved: () => void;
 }) {
@@ -43,9 +60,10 @@ export function AssetMetadataEditor({
     const pending = useRef(false);
     const cache = useQueryClient();
     const { user } = useAuth();
-    const dirty = Object.keys(initial).some(
-        (key) => fields[key as keyof typeof fields] !== initial[key as keyof typeof initial],
-    );
+    const dirty =
+        Object.keys(initial).some(
+            (key) => fields[key as keyof typeof fields] !== initial[key as keyof typeof initial],
+        ) || Boolean(thumbnailDraft);
     const notify = useEffectEvent(onStateChange);
     useEffect(() => {
         notify({ dirty, saving });
@@ -57,7 +75,10 @@ export function AssetMetadataEditor({
         pending.current = true;
         setSaving(true);
         try {
-            const saved = await assetsApi.update(asset.id, updateAssetForm(data));
+            const saved = await assetsApi.update(
+                asset.id,
+                updateAssetForm(data, thumbnailDraft?.dataUrl),
+            );
             cache.setQueryData(assetKeys.detail(user?.id || '', asset.id), saved);
             void cache.invalidateQueries({ queryKey: assetKeys.all });
             toast.success('Đã lưu thông tin tài nguyên.');
@@ -89,6 +110,17 @@ export function AssetMetadataEditor({
         >
             <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0">
                 <FieldGroup>
+                    {asset.type === 'MODEL' && captureActionRef && (
+                        <ModelThumbnailField
+                            src={thumbnailDraft?.dataUrl ?? asset.thumbnailUrl}
+                            source={thumbnailDraft?.source ?? 'saved'}
+                            captureActionRef={captureActionRef}
+                            onUpload={(dataUrl) => onThumbnailChange?.({ dataUrl, source: 'file' })}
+                            onReset={thumbnailDraft ? () => onThumbnailChange?.(null) : undefined}
+                            disabled={saving}
+                            pendingText="Chưa có ảnh bìa"
+                        />
+                    )}
                     <Field>
                         <FieldLabel htmlFor={`${formId}-name`}>
                             Tên tài nguyên <span aria-hidden="true">*</span>

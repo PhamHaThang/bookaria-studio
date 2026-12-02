@@ -1,6 +1,7 @@
 import { Music2, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { AssetMediaPreview } from '@/features/scene/ui/AssetMediaPreview';
+import type { ModelPreviewOptions } from '@/features/scene/ui/ModelPreview';
 import type { Asset } from '@/shared/contracts/dto.schema';
 import { Button } from '@/shared/ui/Button';
 import {
@@ -50,7 +51,13 @@ export function AssetPreviewState({
     );
 }
 
-export function AssetFilePreview({ asset }: { asset: Asset }) {
+export function AssetFilePreview({
+    asset,
+    modelOptions,
+}: {
+    asset: Asset;
+    modelOptions?: ModelPreviewOptions;
+}) {
     const [attempt, setAttempt] = useState(0);
     const [loaded, setLoaded] = useState(false);
     const [failed, setFailed] = useState(false);
@@ -66,7 +73,8 @@ export function AssetFilePreview({ asset }: { asset: Asset }) {
                 }}
             />
         );
-    if (asset.type === 'MODEL') return <AssetMediaPreview type="MODEL" url={asset.url} />;
+    if (asset.type === 'MODEL')
+        return <AssetMediaPreview type="MODEL" url={asset.url} modelOptions={modelOptions} />;
     if (asset.type === 'AUDIO')
         return (
             <div className="flex h-full min-h-0 items-center justify-center p-6 sm:p-10">

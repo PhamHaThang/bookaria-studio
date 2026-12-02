@@ -73,7 +73,7 @@ export function AssetUploadDialog({ backTo = '/assets' }: { backTo?: '/assets' |
             >
                 <DialogContent
                     showCloseButton={false}
-                    className="flex h-[min(760px,calc(100dvh-24px))] max-w-[min(1100px,calc(100vw-24px))] flex-col overflow-hidden p-0"
+                    className="flex h-[min(820px,calc(100dvh-24px))] max-w-[min(1260px,calc(100vw-24px))] flex-col overflow-hidden p-0"
                     onInteractOutside={(event) => event.preventDefault()}
                     onCloseAutoFocus={(event) => {
                         event.preventDefault();

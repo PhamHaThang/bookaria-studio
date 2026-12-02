@@ -2,8 +2,8 @@
   "version": 1,
   "zod": "4.6.5",
   "files": {
-    "api/admin.schema.ts": "bb13677a28d8175942040b2e9504054e1e9208521270be56ca6ca8befd4b9bf9",
-    "api/assets.schema.ts": "d0c1fcc6f60602108ef917d8d3c476a95ae0f9db7386464ce0b8fac50fe73b8b",
+    "api/admin.schema.ts": "713d8ce054c72c9a655874adc9bc46bb296db5009ee0f3123c8c51d76c0633bb",
+    "api/assets.schema.ts": "d3044caf4355b58ab397df7feb9670702664f17caaceb0df51776ede863fa5b9",
     "api/auth.schema.ts": "7b227ba99c21fa7eb81f96cf6ed81cca477299d21706fb558ea514fecfd48b46",
     "api/book-draft.schema.ts": "f5a4783cdd336e6420da3d5de31ddf7bee6da51d1fee897dcd36f74f21799407",
     "api/books.schema.ts": "1f9eeadfea47188c0a12a59a0e1aa72dc42baf1f744121e922da74c1dba77303",

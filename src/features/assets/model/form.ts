@@ -51,18 +51,20 @@ export function parseTags(value: string) {
         ),
     ];
 }
-export function completeAssetForm(form: FormData) {
+export function completeAssetForm(form: FormData, thumbnail?: string) {
     return CompleteAssetBodySchema.parse({
         name: String(form.get('name') || '').trim() || undefined,
         tags: parseTags(String(form.get('tags') || '')),
+        ...(thumbnail ? { thumbnail } : {}),
     });
 }
-export function updateAssetForm(form: FormData) {
+export function updateAssetForm(form: FormData, thumbnail?: string) {
     return UpdateAssetBodySchema.parse({
         name: String(form.get('name') || '').trim(),
         tags: parseTags(String(form.get('tags') || '')),
         sourceUrl: String(form.get('sourceUrl') || '').trim() || null,
         license: String(form.get('license') || '').trim() || null,
         authorName: String(form.get('authorName') || '').trim() || null,
+        ...(thumbnail ? { thumbnail } : {}),
     });
 }

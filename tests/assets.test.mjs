@@ -15,6 +15,7 @@ import {
     updateAssetSearch,
 } from '../src/features/assets/model/search.ts';
 import { runAssetUpload } from '../src/features/assets/model/upload.ts';
+import { fitContainRect, squareCropRect } from '../src/features/scene/model/model-thumbnail.ts';
 import { ContractError } from '../src/shared/api/contract.ts';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -458,5 +459,39 @@ test('old shared-library links do not carry stale animation or invalid filters',
     assert.equal(
         libraryAssetLocation(new URLSearchParams('type=UNKNOWN&tag=hidden')),
         '/resources',
+    );
+});
+
+test('model thumbnail helpers validate dimensions, center-crop squares, and attach optional captures cleanly', () => {
+    assert.deepEqual(squareCropRect(800, 400), { sx: 200, sy: 0, size: 400 });
+    assert.deepEqual(squareCropRect(400, 800), { sx: 0, sy: 200, size: 400 });
+    assert.throws(() => squareCropRect(0, 400));
+    assert.deepEqual(fitContainRect(1000, 500, 500), { dx: 0, dy: 125, width: 500, height: 250 });
+
+    const validThumb = 'data:image/jpeg;base64,/9j/4AAQ';
+    assert.deepEqual(completeAssetForm(form({ name: 'Robot', tags: '3D' }), validThumb), {
+        name: 'Robot',
+        tags: ['3d'],
+        thumbnail: validThumb,
+    });
+    assert.throws(() =>
+        completeAssetForm(form({ name: 'Robot', tags: '' }), 'data:image/svg+xml;base64,AAAA'),
+    );
+    assert.throws(() =>
+        completeAssetForm(
+            form({ name: 'Robot', tags: '' }),
+            `data:image/jpeg;base64,${'A'.repeat(500_000)}`,
+        ),
+    );
+    assert.deepEqual(updateAssetForm(form({ name: 'Robot', tags: '3D' }), validThumb), {
+        name: 'Robot',
+        tags: ['3d'],
+        sourceUrl: null,
+        license: null,
+        authorName: null,
+        thumbnail: validThumb,
+    });
+    assert.throws(() =>
+        updateAssetForm(form({ name: 'Robot', tags: '' }), 'data:image/svg+xml;base64,AAAA'),
     );
 });

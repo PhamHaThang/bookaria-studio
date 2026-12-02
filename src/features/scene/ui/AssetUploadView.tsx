@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, FileUp, RefreshCw, Upload } from 'lucide-react';
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@/shared/lib/cn';
 import { AUDIO_TAG_OPTIONS } from '@/shared/scene/audio-kind';
@@ -22,6 +22,8 @@ import { useAuth } from '../../auth';
 import { profileKey } from '../../profile';
 import { importAccept, importHint, readModelDocument, validateImport } from '../model/import-asset';
 import { AssetMediaPreview, useFileUrl } from './AssetMediaPreview';
+import type { CapturedModelThumbnail } from './ModelPreview';
+import { ModelThumbnailField } from './ModelThumbnailField';
 
 const stageLabels = {
     signing: 'Đang chuẩn bị tải tệp…',
@@ -57,6 +59,7 @@ export function AssetUploadView({
     const standalone = Boolean(library || typeField);
     const [dragging, setDragging] = useState(false);
     const [controlsTarget] = useState<HTMLDivElement | null>(null);
+    const [previewToolsTarget, setPreviewToolsTarget] = useState<HTMLDivElement | null>(null);
     const { user } = useAuth(),
         cache = useQueryClient();
     const [file, setFile] = useState<File | null>(null),
@@ -66,13 +69,24 @@ export function AssetUploadView({
         [stage, setStage] = useState<UploadStage | null>(null),
         [progress, setProgress] = useState(0);
     const [checkpoint, setCheckpoint] = useState<UploadCheckpoint | null>(null),
-        [assetId, setAssetId] = useState<string | null>(null);
+        [assetId, setAssetId] = useState<string | null>(null),
+        [thumbnail, setThumbnail] = useState<{
+            dataUrl: string;
+            source: 'auto' | 'manual' | 'file';
+        } | null>(null);
     const active = useRef<AbortController | null>(null),
         version = useRef(0),
         input = useRef<HTMLInputElement>(null),
+        captureThumbnailRef = useRef<(() => boolean) | null>(null),
         metadata = useRef<CompleteAssetBody | null>(null);
     const url = useFileUrl(file),
-        busy = Boolean(stage) || pending;
+        busy = Boolean(stage) || pending,
+        thumbnailLocked = busy || Boolean(assetId) || Boolean(checkpoint?.uploaded);
+    const handleCapturedThumbnail = useCallback((capture: CapturedModelThumbnail) => {
+        setThumbnail((current) =>
+            capture.source === 'auto' && current !== null ? current : capture,
+        );
+    }, []);
     useEffect(() => {
         onBusyChange(Boolean(stage) || reading);
         return () => onBusyChange(false);
@@ -105,6 +119,7 @@ export function AssetUploadView({
         setReading(true);
         setError(null);
         setFile(null);
+        setThumbnail(null);
         setCheckpoint(null);
         metadata.current = null;
         setProgress(0);
@@ -134,7 +149,7 @@ export function AssetUploadView({
             const body =
                 checkpoint?.uploaded && metadata.current
                     ? metadata.current
-                    : completeAssetForm(form);
+                    : completeAssetForm(form, type === 'MODEL' ? thumbnail?.dataUrl : undefined);
             metadata.current = body;
             const uploaded = await runAssetUpload({
                 api: assetsApi,
@@ -190,6 +205,7 @@ export function AssetUploadView({
         <Button
             variant={standalone ? 'outline' : 'ghost'}
             size="sm"
+            className="shrink-0"
             disabled={busy || Boolean(assetId) || reading || Boolean(checkpoint?.uploaded)}
             onClick={() => input.current?.click()}
         >
@@ -215,14 +231,17 @@ export function AssetUploadView({
                     'min-h-0 flex-1 px-6 py-4',
                     standalone && 'overflow-y-auto',
                     typeField && 'max-sm:px-4',
-                    forLibrary && 'px-1 py-2',
+                    forLibrary && 'px-0 py-1',
                 )}
             >
                 <div
                     className={cn(
-                        'grid h-full min-h-0 grid-cols-[minmax(0,1fr)_280px] grid-rows-[minmax(0,1fr)] gap-6',
+                        'grid h-full min-h-0 grid-cols-[minmax(0,1fr)_300px] grid-rows-[minmax(0,1fr)] gap-6',
                         standalone &&
-                            'max-sm:h-auto max-sm:grid-cols-1 max-sm:grid-rows-none max-sm:gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(260px,38%)]',
+                            !forLibrary &&
+                            'max-sm:h-auto max-sm:grid-cols-1 max-sm:grid-rows-none max-sm:gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(320px,350px)]',
+                        forLibrary &&
+                            'gap-5 max-sm:h-auto max-sm:grid-cols-1 max-sm:grid-rows-none max-sm:gap-4 sm:grid-cols-[minmax(0,1fr)_clamp(400px,38vw,484px)]',
                     )}
                 >
                     <section
@@ -252,13 +271,34 @@ export function AssetUploadView({
                         }}
                     >
                         {standalone && file && (
-                            <div className="flex shrink-0 justify-end px-3 pt-3">{replaceFile}</div>
+                            <div className="flex shrink-0 items-center justify-between gap-3 border-border border-b bg-surface px-4 py-2.5">
+                                <span
+                                    className="min-w-0 truncate font-medium text-muted-foreground text-xs"
+                                    title={file.name}
+                                >
+                                    {file.name}
+                                </span>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                    <div
+                                        ref={setPreviewToolsTarget}
+                                        className="flex items-center gap-1 empty:hidden"
+                                    />
+                                    {replaceFile}
+                                </div>
+                            </div>
                         )}
                         {url ? (
                             <AssetMediaPreview
                                 type={type}
                                 url={url}
-                                modelOptions={{ controlsTarget, fileSize: file?.size }}
+                                modelOptions={{
+                                    controlsTarget,
+                                    toolsTarget: standalone ? previewToolsTarget : null,
+                                    fileSize: file?.size,
+                                    captureMode: type === 'MODEL',
+                                    onThumbnailCapture: handleCapturedThumbnail,
+                                    captureActionRef: captureThumbnailRef,
+                                }}
                             />
                         ) : (
                             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -288,11 +328,21 @@ export function AssetUploadView({
                     </section>
                     <FieldGroup
                         className={cn(
-                            'min-h-0 gap-4 overflow-y-auto [&_[data-slot=alert]]:m-0 [&_[data-slot=alert]]:py-2 [&_[data-slot=field-label]]:m-0 [&_[data-slot=input]]:mt-0 [&_[data-slot=input]]:min-h-10 [&_[data-slot=input]]:text-sm [&_[data-slot=select-trigger]]:mt-0',
+                            'min-h-0 gap-4 overflow-y-auto [&_[data-slot=alert]]:m-0 [&_[data-slot=alert]]:py-2 [&_[data-slot=field-label]]:m-0 [&_[data-slot=input]]:mt-0 [&_[data-slot=select-trigger]]:mt-0',
                             standalone && 'gap-3 max-sm:overflow-visible',
+                            forLibrary && '-mx-1 px-1 py-0.5',
                         )}
                     >
                         {typeField}
+                        {type === 'MODEL' && file && (
+                            <ModelThumbnailField
+                                src={thumbnail?.dataUrl ?? null}
+                                source={thumbnail?.source ?? 'auto'}
+                                captureActionRef={captureThumbnailRef}
+                                onUpload={(dataUrl) => setThumbnail({ dataUrl, source: 'file' })}
+                                disabled={thumbnailLocked}
+                            />
+                        )}
                         {library?.fields}
                         {!forLibrary && (
                             <Field>

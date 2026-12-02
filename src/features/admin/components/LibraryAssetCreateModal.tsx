@@ -255,6 +255,7 @@ export function LibraryAssetCreateModal({
                         />
                     </Field>
                 )}
+
                 {/* Tên tài nguyên */}
                 <Field>
                     <FieldLabel htmlFor="promote-asset-name">
@@ -275,71 +276,77 @@ export function LibraryAssetCreateModal({
                     {fieldErrors.name && <FieldError>{fieldErrors.name}</FieldError>}
                 </Field>
 
-                {/* Danh mục */}
-                <Field>
-                    <FieldLabel htmlFor="promote-asset-category">Danh mục</FieldLabel>
-                    <FormSelect
-                        id="promote-asset-category"
-                        value={categoryId}
-                        onValueChange={setCategoryId}
-                        options={[
-                            { value: '', label: 'Không phân danh mục' },
-                            ...categories.map((cat) => ({
-                                value: cat.id,
-                                label: cat.name,
-                            })),
-                        ]}
-                        disabled={disabled}
-                    />
-                </Field>
+                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                    {/* Danh mục */}
+                    <Field>
+                        <FieldLabel htmlFor="promote-asset-category">Danh mục</FieldLabel>
+                        <FormSelect
+                            id="promote-asset-category"
+                            value={categoryId}
+                            onValueChange={setCategoryId}
+                            options={[
+                                { value: '', label: 'Không phân danh mục' },
+                                ...categories.map((cat) => ({
+                                    value: cat.id,
+                                    label: cat.name,
+                                })),
+                            ]}
+                            disabled={disabled}
+                        />
+                    </Field>
 
-                <LibraryLicenseField
-                    id="promote-asset-license"
-                    value={license}
-                    onValueChange={(value) => {
-                        setLicense(value);
-                        if (fieldErrors.license) setFieldErrors((p) => ({ ...p, license: '' }));
-                    }}
-                    disabled={disabled}
-                    error={fieldErrors.license}
-                />
-
-                <Field>
-                    <FieldLabel htmlFor="promote-asset-author">
-                        Tác giả gốc <span className="text-destructive">*</span>
-                    </FieldLabel>
-                    <Input
-                        id="promote-asset-author"
-                        value={authorName}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                            setAuthorName(e.target.value);
-                            if (fieldErrors.authorName)
-                                setFieldErrors((p) => ({ ...p, authorName: '' }));
+                    <LibraryLicenseField
+                        id="promote-asset-license"
+                        value={license}
+                        onValueChange={(value) => {
+                            setLicense(value);
+                            if (fieldErrors.license) setFieldErrors((p) => ({ ...p, license: '' }));
                         }}
-                        maxLength={150}
                         disabled={disabled}
-                        placeholder="Tên tác giả gốc..."
+                        error={fieldErrors.license}
                     />
-                    {fieldErrors.authorName && <FieldError>{fieldErrors.authorName}</FieldError>}
-                </Field>
+                </div>
 
-                {/* Nguồn liên kết */}
-                <Field>
-                    <FieldLabel htmlFor="promote-asset-source">
-                        Liên kết nguồn gốc{' '}
-                        <span className="font-normal text-muted-foreground">(không bắt buộc)</span>
-                    </FieldLabel>
-                    <Input
-                        id="promote-asset-source"
-                        type="url"
-                        value={sourceUrl}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                            setSourceUrl(e.target.value)
-                        }
-                        disabled={disabled}
-                        placeholder="https://..."
-                    />
-                </Field>
+                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                    <Field>
+                        <FieldLabel htmlFor="promote-asset-author">
+                            Tác giả gốc <span className="text-destructive">*</span>
+                        </FieldLabel>
+                        <Input
+                            id="promote-asset-author"
+                            value={authorName}
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                                setAuthorName(e.target.value);
+                                if (fieldErrors.authorName)
+                                    setFieldErrors((p) => ({
+                                        ...p,
+                                        authorName: '',
+                                    }));
+                            }}
+                            maxLength={150}
+                            disabled={disabled}
+                            placeholder="Tên tác giả gốc..."
+                        />
+                        {fieldErrors.authorName && (
+                            <FieldError>{fieldErrors.authorName}</FieldError>
+                        )}
+                    </Field>
+
+                    {/* Nguồn liên kết */}
+                    <Field>
+                        <FieldLabel htmlFor="promote-asset-source">Liên kết nguồn gốc</FieldLabel>
+                        <Input
+                            id="promote-asset-source"
+                            type="url"
+                            value={sourceUrl}
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                setSourceUrl(e.target.value)
+                            }
+                            disabled={disabled}
+                            placeholder="https://..."
+                        />
+                    </Field>
+                </div>
 
                 {/* Nhãn Tags */}
                 <Field>
@@ -384,7 +391,7 @@ export function LibraryAssetCreateModal({
                 busy={promoteMutation.isPending || uploadBusy}
                 className={
                     uploadType
-                        ? 'h-[min(840px,calc(100dvh-24px))] max-h-[calc(100dvh-24px)] max-w-[min(1200px,calc(100vw-24px))]'
+                        ? 'h-[min(840px,calc(100dvh-24px))] max-h-[calc(100dvh-24px)] max-w-[min(1260px,calc(100vw-24px))]'
                         : undefined
                 }
                 title={

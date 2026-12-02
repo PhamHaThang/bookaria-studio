@@ -4,9 +4,11 @@ import { useCallback, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth';
 import { AssetDeleteDialog } from '@/features/scene/ui/AssetDeleteDialog';
+import type { CapturedModelThumbnail } from '@/features/scene/ui/ModelPreview';
 import { NavigationGuard } from '@/features/scene/ui/NavigationGuard';
 import { errorMessage } from '@/shared/api/errors';
 import type { Asset } from '@/shared/contracts/dto.schema';
+import { cn } from '@/shared/lib/cn';
 import { formatBytes } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
@@ -25,7 +27,7 @@ import { Separator } from '@/shared/ui/primitives/separator';
 import { Spinner } from '@/shared/ui/primitives/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/primitives/tabs';
 import { assetKeys, assetStatusLabels, assetsApi, assetTypeLabels } from '../model/assets';
-import { AssetMetadataEditor } from './AssetMetadataEditor';
+import { AssetMetadataEditor, type ThumbnailDraft } from './AssetMetadataEditor';
 
 import { AssetFilePreview, AssetPreviewState, assetDuration } from './AssetPreviewMedia';
 
@@ -44,8 +46,10 @@ export function PersonalAssetDialog({
     const infoTab = useRef<HTMLButtonElement>(null);
     const discardedTo = useRef<'close' | 'info' | null>(null);
     const form = useRef<HTMLFormElement>(null);
+    const captureThumbnailRef = useRef<(() => boolean) | null>(null);
     const formId = useId();
     const [editing, setEditing] = useState(false);
+    const [thumbnailDraft, setThumbnailDraft] = useState<ThumbnailDraft | null>(null);
     const [writeState, setWriteState] = useState({ dirty: false, saving: false });
     const [leaving, setLeaving] = useState<'close' | 'info' | null>(null);
     const [removing, setRemoving] = useState(false);
@@ -53,6 +57,11 @@ export function PersonalAssetDialog({
         (state: { dirty: boolean; saving: boolean }) => setWriteState(state),
         [],
     );
+    const handleCapturedThumbnail = useCallback((capture: CapturedModelThumbnail) => {
+        if (capture.source === 'manual') {
+            setThumbnailDraft({ dataUrl: capture.dataUrl, source: 'manual' });
+        }
+    }, []);
     function leave(target: 'close' | 'info') {
         if (writeState.saving || removing) return;
         if (writeState.dirty) {
@@ -60,6 +69,7 @@ export function PersonalAssetDialog({
             setLeaving(target);
             return;
         }
+        setThumbnailDraft(null);
         if (target === 'close') onClose();
         else setEditing(false);
     }
@@ -170,7 +180,14 @@ export function PersonalAssetDialog({
                             </Button>
                         </DialogClose>
                     </header>
-                    <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(220px,1fr)_minmax(0,0.8fr)] md:grid-cols-[minmax(0,1fr)_300px] md:grid-rows-[minmax(0,1fr)]">
+                    <div
+                        className={cn(
+                            'grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(220px,1fr)_minmax(0,0.8fr)] md:grid-rows-[minmax(0,1fr)]',
+                            editing && asset.type === 'MODEL'
+                                ? 'md:grid-cols-[minmax(0,1fr)_360px]'
+                                : 'md:grid-cols-[minmax(0,1fr)_300px]',
+                        )}
+                    >
                         <section
                             aria-label="Xem trước tài nguyên"
                             className="min-h-0 min-w-0 overflow-hidden bg-background"
@@ -196,7 +213,20 @@ export function PersonalAssetDialog({
                                     }
                                 />
                             ) : (
-                                <AssetFilePreview key={`${asset.id}:${asset.url}`} asset={asset} />
+                                <AssetFilePreview
+                                    key={`${asset.id}:${asset.url}`}
+                                    asset={asset}
+                                    modelOptions={
+                                        canEdit && asset.type === 'MODEL'
+                                            ? {
+                                                  captureMode: editing,
+                                                  autoCapture: false,
+                                                  onThumbnailCapture: handleCapturedThumbnail,
+                                                  captureActionRef: captureThumbnailRef,
+                                              }
+                                            : undefined
+                                    }
+                                />
                             )}
                         </section>
                         <aside
@@ -361,8 +391,12 @@ export function PersonalAssetDialog({
                                             asset={asset}
                                             formId={formId}
                                             formRef={form}
+                                            thumbnailDraft={thumbnailDraft}
+                                            captureActionRef={captureThumbnailRef}
+                                            onThumbnailChange={setThumbnailDraft}
                                             onStateChange={syncWriteState}
                                             onSaved={() => {
+                                                setThumbnailDraft(null);
                                                 setWriteState({ dirty: false, saving: false });
                                                 setEditing(false);
                                             }}
@@ -462,6 +496,7 @@ export function PersonalAssetDialog({
                                 const target = leaving;
                                 discardedTo.current = target;
                                 setLeaving(null);
+                                setThumbnailDraft(null);
                                 setWriteState({ dirty: false, saving: false });
                                 if (target === 'close') onClose();
                                 else setEditing(false);
