@@ -308,7 +308,13 @@ export function InteractionActionEditor({
                             <Checkbox
                                 id={`${id}-loop`}
                                 checked={action.loop}
-                                onCheckedChange={(v) => patch({ loop: v === true })}
+                                onCheckedChange={(v) =>
+                                    patch(
+                                        action.type === 'playAudio' && v === true
+                                            ? { loop: true, waitForEnd: undefined }
+                                            : { loop: v === true },
+                                    )
+                                }
                             />
                             <FieldLabel htmlFor={`${id}-loop`} className="font-normal">
                                 Phát lặp
@@ -316,12 +322,59 @@ export function InteractionActionEditor({
                         </Field>
                     )}
                     {action.type === 'playAudio' && (
-                        <NumericField
-                            id={`${id}-volume`}
-                            label="Âm lượng (%)"
-                            value={action.volume * 100}
-                            onChange={(v) => patch({ volume: v / 100 })}
-                        />
+                        <>
+                            <NumericField
+                                id={`${id}-volume`}
+                                label="Âm lượng (%)"
+                                value={action.volume * 100}
+                                onChange={(v) => patch({ volume: v / 100 })}
+                            />
+                            <Field>
+                                <FieldLabel htmlFor={`${id}-interrupt`}>
+                                    Khi có âm thanh khác
+                                </FieldLabel>
+                                <FormSelect
+                                    size="sm"
+                                    id={`${id}-interrupt`}
+                                    value={action.interrupt ?? 'channel'}
+                                    options={[
+                                        {
+                                            value: 'channel',
+                                            label: 'Tự động (ngắt thoại/tương tác khác, giữ nhạc nền)',
+                                        },
+                                        {
+                                            value: 'none',
+                                            label: 'Phát chồng (không ngắt âm thanh khác)',
+                                        },
+                                        {
+                                            value: 'all',
+                                            label: 'Ngắt tất cả âm thanh khác (gồm cả nhạc nền)',
+                                        },
+                                    ]}
+                                    onValueChange={(value) =>
+                                        patch({
+                                            interrupt:
+                                                value === 'channel'
+                                                    ? undefined
+                                                    : (value as 'all' | 'none'),
+                                        })
+                                    }
+                                />
+                            </Field>
+                            <Field orientation="horizontal">
+                                <Checkbox
+                                    id={`${id}-wait-end`}
+                                    disabled={disabled || action.loop}
+                                    checked={Boolean(action.waitForEnd && !action.loop)}
+                                    onCheckedChange={(v) =>
+                                        patch({ waitForEnd: v === true ? true : undefined })
+                                    }
+                                />
+                                <FieldLabel htmlFor={`${id}-wait-end`} className="font-normal">
+                                    Chờ âm thanh phát xong mới sang bước tiếp
+                                </FieldLabel>
+                            </Field>
+                        </>
                     )}
                     {action.type === 'openUrl' && (
                         <Field>
@@ -412,7 +465,9 @@ export function InteractionActionEditor({
                             action.type === 'playVideo' ||
                             action.type === 'playAnimation') && (
                             <p className="m-0 text-muted-foreground text-xs leading-5">
-                                Bước sau bắt đầu ngay khi gửi lệnh phát.
+                                {action.type === 'playAudio' && action.waitForEnd && !action.loop
+                                    ? 'Bước sau chỉ bắt đầu khi âm thanh này phát xong.'
+                                    : 'Bước sau bắt đầu ngay khi gửi lệnh phát.'}
                             </p>
                         )}
                     {action.type === 'transformTo' && (

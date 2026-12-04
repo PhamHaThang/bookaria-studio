@@ -32,6 +32,12 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
         signal.addEventListener('abort', abort, { once: true });
     });
 }
+export class InteractionCancelledError extends Error {
+    constructor() {
+        super('Tương tác đã bị ngắt.');
+        this.name = 'InteractionCancelledError';
+    }
+}
 export type ActionExecutor = (
     action: Exclude<Action, { type: 'wait' }>,
     signal: AbortSignal,
@@ -308,13 +314,15 @@ export class InteractionRunner {
                 }
             })
             .catch((error) => {
+                const cancelled =
+                    controller.signal.aborted || error instanceof InteractionCancelledError;
                 this.report({
                     ruleId: id,
                     index,
-                    state: controller.signal.aborted ? 'cancelled' : 'error',
+                    state: cancelled ? 'cancelled' : 'error',
                     message: error instanceof Error ? error.message : undefined,
                 });
-                if (!controller.signal.aborted)
+                if (!cancelled)
                     this.onError(
                         error instanceof Error ? error.message : 'Không chạy được tương tác.',
                     );

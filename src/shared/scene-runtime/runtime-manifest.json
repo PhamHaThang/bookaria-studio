@@ -2,12 +2,12 @@
     "source": "bookaria-viewer/src/scene-core",
     "files": {
         "buildScene.ts": {
-            "source": "32d5be9286f4cf5be4c73274c11f963584e7abcaf12f227647da192d1199819c",
-            "snapshot": "0344481104c33b0b6fbe20b0281c19da6ee112bb2283825ad089d4b30e95ddd4"
+            "source": "67553c1814d3e5b6cb0b1af910eb7a414af8b9ee5240d873eff1cd0320adeab7",
+            "snapshot": "b39df671378fe4d1420ae6a3f69978ad4a760b17f8025ec515e80f13a47593d7"
         },
         "InteractionRunner.ts": {
-            "source": "dba2d0a153c413293605e3b4408ddce548badcc1787017875fc901f49bad3299",
-            "snapshot": "a2afe43860009008b787de86d0583effbf7593756a8305b1cacb133ccdd1996f"
+            "source": "706ffe3c9d7b0961c3dedbac265f82c4b4c60dbf51c498509144ff168b04dca7",
+            "snapshot": "8074d200ef6fa8d3cd2fbaeead59bbcc6546531646b77d54c100aa43961248b0"
         },
         "WorkflowState.ts": {
             "source": "3c4114fb92df0d8407d5649993545296bf9e44e6b3a42590d1b0024dce1941fe",

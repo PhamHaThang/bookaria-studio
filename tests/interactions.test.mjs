@@ -197,6 +197,23 @@ test('invalid URL schemes, volume, times, scale and empty transforms cannot reac
     );
     assert.equal(
         ActionSchema.safeParse({
+            ...newAction('playAudio'),
+            assetId,
+            interrupt: 'channel',
+            waitForEnd: true,
+        }).success,
+        true,
+    );
+    assert.equal(
+        ActionSchema.safeParse({
+            ...newAction('playAudio'),
+            assetId,
+            interrupt: 'unknown',
+        }).success,
+        false,
+    );
+    assert.equal(
+        ActionSchema.safeParse({
             ...newAction('transformTo'),
             objectId: 'text',
             position: undefined,

@@ -12,6 +12,7 @@ import { createTextVisual } from '../scene/text-renderer';
 import type { AssetCache } from './asset-cache';
 import { fetchBytes } from './fetchBytes';
 import {
+    InteractionCancelledError,
     InteractionRunner,
     type InteractionStepEvent,
     sleep,
@@ -63,7 +64,16 @@ export async function buildScene(
         textures = new Set<THREE.Texture>(),
         media = new Set<HTMLMediaElement>();
     const audio = new Map<string, HTMLAudioElement>();
-    const audioAssets = new Map<HTMLAudioElement, string>();
+    const audioAssets = new Map<HTMLMediaElement, string>();
+    type AudioRole = 'bgm' | 'voice' | 'interactive' | 'sfx';
+    const BGM_DUCK_FACTOR = 0.3;
+    const audioRoles = new Map<HTMLMediaElement, AudioRole>();
+    const audioBaseVolume = new Map<HTMLMediaElement, number>();
+    const audioOverlay = new Set<HTMLMediaElement>();
+    const audioWaiters = new Map<
+        HTMLMediaElement,
+        Set<(reason: 'ended' | 'interrupted' | 'error') => void>
+    >();
     const playAttempts = new WeakMap<HTMLMediaElement, number>();
     const blockedMedia = new Set<HTMLMediaElement>();
     const suspendedMedia = new Set<HTMLMediaElement>();
@@ -100,6 +110,7 @@ export async function buildScene(
         if (disposed) return;
         disposed = true;
         runner.dispose();
+        settleAllAudioWaiters('interrupted');
         modelControls?.dispose();
         controlAnimations?.dispose();
         for (const cleanup of animationListeners.values()) cleanup();
@@ -186,6 +197,141 @@ export async function buildScene(
         new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
     const material = (map: THREE.Texture) =>
         new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide });
+    function isAudioElement(element: HTMLMediaElement) {
+        return audioAssets.has(element);
+    }
+    function baseVolumeFor(element: HTMLMediaElement) {
+        const stored = audioBaseVolume.get(element);
+        if (stored !== undefined) return stored;
+        return typeof element.volume === 'number' && Number.isFinite(element.volume)
+            ? element.volume
+            : 1;
+    }
+    function isPlayingElement(element: HTMLMediaElement) {
+        return (!element.paused || pendingMedia.has(element)) && !element.ended && !element.error;
+    }
+    function isForegroundRole(role: AudioRole | undefined) {
+        return role === 'voice' || role === 'interactive';
+    }
+    function hasDuckingSource() {
+        for (const element of media) {
+            if (!isPlayingElement(element)) continue;
+            if (isAudioElement(element)) {
+                const role = audioRoles.get(element);
+                if (role === 'voice' || (role === 'interactive' && !audioOverlay.has(element))) {
+                    return true;
+                }
+                continue;
+            }
+            const node = [...nodes.values()].find((item) => item.video === element);
+            const mutedVideo = element.muted || (node?.spec.type === 'video' && node.spec.muted);
+            const videoVolume =
+                node?.spec.type === 'video'
+                    ? node.spec.volume
+                    : typeof element.volume === 'number'
+                      ? element.volume
+                      : 1;
+            if (!mutedVideo && videoVolume > 0) return true;
+        }
+        return false;
+    }
+    function applyAudioVolume(element: HTMLMediaElement, ducked = hasDuckingSource()) {
+        const base = baseVolumeFor(element);
+        if (!audioBaseVolume.has(element)) audioBaseVolume.set(element, base);
+        const factor = audioRoles.get(element) === 'bgm' && ducked ? BGM_DUCK_FACTOR : 1;
+        element.volume = Math.max(0, Math.min(1, base * factor));
+    }
+    function syncBgmDucking() {
+        const ducked = hasDuckingSource();
+        for (const element of media) {
+            if (isAudioElement(element) && audioRoles.get(element) === 'bgm') {
+                applyAudioVolume(element, ducked);
+            }
+        }
+    }
+    function setAudioVolume(element: HTMLMediaElement, volume: number) {
+        audioBaseVolume.set(element, Math.max(0, Math.min(1, volume)));
+        applyAudioVolume(element);
+    }
+    function settleAudioWaiters(
+        element: HTMLMediaElement,
+        reason: 'ended' | 'interrupted' | 'error',
+    ) {
+        const waiters = audioWaiters.get(element);
+        if (!waiters?.size) return;
+        audioWaiters.delete(element);
+        for (const settle of [...waiters]) settle(reason);
+    }
+    function settleAllAudioWaiters(reason: 'ended' | 'interrupted' | 'error') {
+        for (const element of [...audioWaiters.keys()]) settleAudioWaiters(element, reason);
+    }
+    function stopAudioElement(
+        element: HTMLMediaElement,
+        reason: 'interrupted' | 'error' = 'interrupted',
+    ) {
+        playAttempts.set(element, (playAttempts.get(element) || 0) + 1);
+        pendingMedia.delete(element);
+        suspendedMedia.delete(element);
+        blockedMedia.delete(element);
+        audioOverlay.delete(element);
+        element.pause();
+        try {
+            element.currentTime = 0;
+        } catch {}
+        settleAudioWaiters(element, reason);
+    }
+    function interruptConflictingAudio(
+        target: HTMLAudioElement,
+        mode: 'channel' | 'all' | 'none' = 'channel',
+    ) {
+        if (mode === 'none') return;
+        const targetRole = audioRoles.get(target) ?? 'interactive';
+        for (const element of media) {
+            if (!isAudioElement(element) || element === target) continue;
+            if (mode === 'all') {
+                stopAudioElement(element, 'interrupted');
+                continue;
+            }
+            if (audioOverlay.has(element)) continue;
+            const role = audioRoles.get(element) ?? 'interactive';
+            if (
+                (targetRole === 'bgm' && role === 'bgm') ||
+                (isForegroundRole(targetRole) && isForegroundRole(role))
+            ) {
+                stopAudioElement(element, 'interrupted');
+            }
+        }
+    }
+    function awaitAudioEnd(element: HTMLAudioElement, waitSignal: AbortSignal) {
+        waitSignal.throwIfAborted();
+        return new Promise<void>((resolve, reject) => {
+            let settled = false;
+            const cleanup = () => {
+                if (settled) return;
+                settled = true;
+                audioWaiters.get(element)?.delete(settle);
+                waitSignal.removeEventListener('abort', onAbort);
+            };
+            const settle = (reason: 'ended' | 'interrupted' | 'error') => {
+                cleanup();
+                if (reason === 'ended') resolve();
+                else reject(new InteractionCancelledError());
+            };
+            const onAbort = () => {
+                cleanup();
+                stopAudioElement(element, 'interrupted');
+                syncBgmDucking();
+                reject(waitSignal.reason);
+            };
+            let waiters = audioWaiters.get(element);
+            if (!waiters) {
+                waiters = new Set();
+                audioWaiters.set(element, waiters);
+            }
+            waiters.add(settle);
+            waitSignal.addEventListener('abort', onAbort, { once: true });
+        });
+    }
     function safePlay(element: HTMLMediaElement) {
         if (disposed) return;
         if (suspended) {
@@ -195,6 +341,7 @@ export async function buildScene(
         const attempt = (playAttempts.get(element) || 0) + 1;
         playAttempts.set(element, attempt);
         pendingMedia.add(element);
+        syncBgmDucking();
         // Some engines throw synchronously. Preserve the gesture by calling play directly.
         let playing: Promise<void> | undefined;
         try {
@@ -211,14 +358,23 @@ export async function buildScene(
                         suspendedMedia.add(element);
                         element.pause();
                     }
+                    syncBgmDucking();
                 }
             })
             .catch((error: unknown) => {
                 if (disposed || signal.aborted || playAttempts.get(element) !== attempt) return;
                 pendingMedia.delete(element);
-                if (error instanceof Error && error.name === 'AbortError') return;
+                if (error instanceof Error && error.name === 'AbortError') {
+                    if (isAudioElement(element)) {
+                        settleAudioWaiters(element, 'interrupted');
+                    }
+                    syncBgmDucking();
+                    return;
+                }
                 dirty = true;
                 blockedMedia.add(element);
+                if (isAudioElement(element)) settleAudioWaiters(element, 'error');
+                syncBgmDucking();
                 for (const node of nodes.values())
                     if (node.audio === element)
                         node.audioCard?.setPlayback({
@@ -237,9 +393,12 @@ export async function buildScene(
                 );
             });
     }
-    function getAudio(id: string, key = id) {
+    function getAudio(id: string, key = id, defaultRole: AudioRole = 'interactive') {
         let element = audio.get(key);
-        if (element) return element;
+        if (element) {
+            if (!audioRoles.has(element)) audioRoles.set(element, defaultRole);
+            return element;
+        }
         const asset = assets[id];
         if (asset?.type !== 'AUDIO') throw new Error('Thiếu tài nguyên âm thanh.');
         element =
@@ -250,15 +409,41 @@ export async function buildScene(
         element.preload = 'metadata';
         element.src = asset.url;
         element.muted = muted;
+        audioRoles.set(element, defaultRole);
+        setAudioVolume(element, 1);
+        const audioElement = element;
+        const syncPlaybackState = () => {
+            if (!disposed) syncBgmDucking();
+        };
+        const onEnded = () => {
+            pendingMedia.delete(audioElement);
+            audioOverlay.delete(audioElement);
+            settleAudioWaiters(audioElement, 'ended');
+            syncPlaybackState();
+        };
         const onError = () => {
+            pendingMedia.delete(audioElement);
+            audioOverlay.delete(audioElement);
+            settleAudioWaiters(audioElement, 'error');
+            syncPlaybackState();
             if (!disposed)
                 hooks.notice('Không tải được âm thanh. Kiểm tra tài nguyên hoặc thử lại.', {
                     kind: 'error',
                     action: 'media',
                 });
         };
-        element.addEventListener('error', onError);
-        mediaListeners.push(() => element.removeEventListener('error', onError));
+        for (const event of ['play', 'playing', 'pause']) {
+            audioElement.addEventListener(event, syncPlaybackState);
+        }
+        audioElement.addEventListener('ended', onEnded);
+        audioElement.addEventListener('error', onError);
+        mediaListeners.push(() => {
+            for (const event of ['play', 'playing', 'pause']) {
+                audioElement.removeEventListener(event, syncPlaybackState);
+            }
+            audioElement.removeEventListener('ended', onEnded);
+            audioElement.removeEventListener('error', onError);
+        });
         audio.set(key, element);
         audioAssets.set(element, id);
         media.add(element);
@@ -268,13 +453,19 @@ export async function buildScene(
         pendingMedia.clear();
         suspendedMedia.clear();
         blockedMedia.clear();
+        audioOverlay.clear();
         for (const element of media) {
-            playAttempts.set(element, (playAttempts.get(element) || 0) + 1);
-            element.pause();
-            try {
-                element.currentTime = 0;
-            } catch {}
+            if (isAudioElement(element)) {
+                stopAudioElement(element, 'interrupted');
+            } else {
+                playAttempts.set(element, (playAttempts.get(element) || 0) + 1);
+                element.pause();
+                try {
+                    element.currentTime = 0;
+                } catch {}
+            }
         }
+        syncBgmDucking();
     }
     async function tween(
         key: string,
@@ -323,27 +514,36 @@ export async function buildScene(
             return;
         }
         if (action.type === 'playAudio') {
-            const element = getAudio(action.assetId);
+            actionSignal.throwIfAborted();
+            const fallbackRole: AudioRole = action.loop ? 'bgm' : 'interactive';
+            const element = getAudio(action.assetId, action.assetId, fallbackRole);
+            const mode = action.interrupt ?? 'channel';
+            const wait = Boolean(action.waitForEnd && !action.loop);
+            settleAudioWaiters(element, 'interrupted');
+            interruptConflictingAudio(element, mode);
+            if (mode === 'none') audioOverlay.add(element);
+            else audioOverlay.delete(element);
             element.loop = action.loop;
-            element.volume = action.volume;
-            element.currentTime = 0;
+            setAudioVolume(element, action.volume);
+            try {
+                element.currentTime = 0;
+            } catch {}
+            const completion = wait ? awaitAudioEnd(element, actionSignal) : undefined;
             safePlay(element);
+            syncBgmDucking();
+            if (completion) await completion;
             return;
         }
         if (action.type === 'stopAudio') {
             for (const element of media) {
                 if (
-                    element instanceof HTMLAudioElement &&
+                    isAudioElement(element) &&
                     (!action.assetId || audioAssets.get(element) === action.assetId)
                 ) {
-                    playAttempts.set(element, (playAttempts.get(element) || 0) + 1);
-                    pendingMedia.delete(element);
-                    suspendedMedia.delete(element);
-                    element.pause();
-                    blockedMedia.delete(element);
-                    element.currentTime = 0;
+                    stopAudioElement(element, 'interrupted');
                 }
             }
+            syncBgmDucking();
             return;
         }
         if (action.type === 'openUrl') {
@@ -658,6 +858,7 @@ export async function buildScene(
                 const refreshVideo = () => {
                     hint.visible = element.paused || element.ended;
                     dirty = true;
+                    syncBgmDucking();
                 };
                 for (const event of ['playing', 'pause', 'ended', 'loadeddata', 'seeked']) {
                     element.addEventListener(event, refreshVideo);
@@ -691,10 +892,12 @@ export async function buildScene(
                     node.billboard.content.add(hint);
                 }
             } else if (spec.type === 'audio') {
-                const element = getAudio(spec.assetId, `object:${spec.id}`);
+                const role: AudioRole =
+                    spec.audioKind === 'VOICE' ? 'voice' : spec.audioKind === 'SFX' ? 'sfx' : 'bgm';
+                const element = getAudio(spec.assetId, `object:${spec.id}`, role);
                 node.audio = element;
                 element.loop = spec.loop;
-                element.volume = spec.volume;
+                setAudioVolume(element, spec.volume);
                 const card = createAudioCard(spec, assets[spec.assetId]?.meta?.durationSec);
                 node.audioCard = card;
                 node.billboard.content.add(card.group);
@@ -706,9 +909,16 @@ export async function buildScene(
                 if (!audio.has(spec.assetId)) audio.set(spec.assetId, element);
             }
         }
-        if (page.settings.backgroundAudioAssetId)
-            getAudio(page.settings.backgroundAudioAssetId, 'background');
-        if (page.settings.narrationAssetId) getAudio(page.settings.narrationAssetId, 'narration');
+        if (page.settings.backgroundAudioAssetId) {
+            const element = getAudio(page.settings.backgroundAudioAssetId, 'background', 'bgm');
+            if (!audio.has(page.settings.backgroundAudioAssetId))
+                audio.set(page.settings.backgroundAudioAssetId, element);
+        }
+        if (page.settings.narrationAssetId) {
+            const element = getAudio(page.settings.narrationAssetId, 'narration', 'voice');
+            if (!audio.has(page.settings.narrationAssetId))
+                audio.set(page.settings.narrationAssetId, element);
+        }
         signal.throwIfAborted();
         controlAnimations = new ModelControlAnimations(nodes, (id) => {
             animationListeners.get(id)?.();
@@ -792,8 +1002,10 @@ export async function buildScene(
                 lifecycle++;
                 runner.cancelAll();
                 for (const node of nodes.values()) {
-                    if (node.spec.type === 'audio' && node.spec.autoplay && node.audio)
+                    if (node.spec.type === 'audio' && node.spec.autoplay && node.audio) {
+                        interruptConflictingAudio(node.audio, 'channel');
                         safePlay(node.audio);
+                    }
                     if (node.spec.type === 'video' && node.spec.autoplay && node.video)
                         safePlay(node.video);
                     if (
@@ -816,12 +1028,21 @@ export async function buildScene(
                         ).catch((error) => hooks.notice(error.message));
                 }
                 if (page.settings.backgroundAudioAssetId) {
-                    const element = getAudio(page.settings.backgroundAudioAssetId, 'background');
+                    const element = getAudio(
+                        page.settings.backgroundAudioAssetId,
+                        'background',
+                        'bgm',
+                    );
                     element.loop = page.settings.backgroundLoop;
+                    interruptConflictingAudio(element, 'channel');
                     safePlay(element);
                 }
-                if (page.settings.narrationAssetId)
-                    safePlay(getAudio(page.settings.narrationAssetId, 'narration'));
+                if (page.settings.narrationAssetId) {
+                    const element = getAudio(page.settings.narrationAssetId, 'narration', 'voice');
+                    interruptConflictingAudio(element, 'channel');
+                    safePlay(element);
+                }
+                syncBgmDucking();
                 void runner.fire({ type: 'onPageEnter' });
             },
             suspend() {
@@ -830,12 +1051,23 @@ export async function buildScene(
                 suspended = true;
                 for (const element of media) {
                     if (!element.paused || pendingMedia.has(element)) {
-                        suspendedMedia.add(element);
+                        const isShortSfx =
+                            isAudioElement(element) &&
+                            (audioRoles.get(element) === 'sfx' || audioOverlay.has(element));
                         pendingMedia.delete(element);
                         playAttempts.set(element, (playAttempts.get(element) || 0) + 1);
                         element.pause();
+                        if (isShortSfx) {
+                            try {
+                                element.currentTime = 0;
+                            } catch {}
+                            settleAudioWaiters(element, 'interrupted');
+                        } else {
+                            suspendedMedia.add(element);
+                        }
                     }
                 }
+                syncBgmDucking();
             },
             resume() {
                 if (disposed || !suspended) return;
@@ -843,6 +1075,7 @@ export async function buildScene(
                 suspended = false;
                 for (const element of suspendedMedia) safePlay(element);
                 suspendedMedia.clear();
+                syncBgmDucking();
             },
             async leave() {
                 modelControls?.pause(true);
@@ -874,12 +1107,15 @@ export async function buildScene(
                         const element = tapped.audio;
                         if (element.paused || element.error) {
                             if (element.error) element.load();
+                            audioOverlay.delete(element);
+                            interruptConflictingAudio(element, 'channel');
                             safePlay(element);
                         } else {
                             playAttempts.set(element, (playAttempts.get(element) || 0) + 1);
                             blockedMedia.delete(element);
                             element.pause();
                         }
+                        syncBgmDucking();
                         hooks.tap?.(id);
                         return;
                     }
