@@ -42,7 +42,15 @@ export async function uploadFile(
     } catch (error) {
         if (signal.aborted || axios.isCancel(error)) throw error;
         // A retry after a lost response may find the immutable object already uploaded.
-        if (axios.isAxiosError(error) && error.response?.status === 412) return;
+        if (axios.isAxiosError(error)) {
+            const status = error.response?.status;
+            if (status === 412) return;
+            if (status === 401 || status === 403) {
+                throw new Error(
+                    'Kho lưu trữ từ chối lượt tải. Hãy thử lại hoặc liên hệ bộ phận hỗ trợ nếu lỗi tiếp tục.',
+                );
+            }
+        }
         throw new Error('Chưa tải được tệp. Kiểm tra kết nối rồi bấm Thử lại.');
     }
 }

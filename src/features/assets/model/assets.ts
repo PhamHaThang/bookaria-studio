@@ -11,6 +11,10 @@ export const assetKeys = {
     usages: (userId: string, id: string) => ['assets', userId, 'usages', id] as const,
     categories: (userId: string) => ['assets', userId, 'categories'] as const,
 };
+export function assetProcessingError(reason: string | null | undefined): string {
+    return reason?.trim() || 'Hãy thử lại sau. Nếu lỗi lặp lại, hãy liên hệ bộ phận hỗ trợ.';
+}
+
 export const assetTypeLabels = {
     MODEL: 'Mô hình 3D',
     IMAGE: 'Hình ảnh',

@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { Check, FileUp, RefreshCw, Upload } from 'lucide-react';
 import {
     type FormEvent,
@@ -23,7 +24,7 @@ import { errorMessage } from '../../../shared/api/errors';
 import type { CompleteAssetBody } from '../../../shared/contracts/api/assets.schema';
 import type { Asset } from '../../../shared/contracts/dto.schema';
 import type { AssetType } from '../../../shared/contracts/enums.schema';
-import { assetKeys, assetsApi, completeAssetForm } from '../../assets';
+import { assetKeys, assetProcessingError, assetsApi, completeAssetForm } from '../../assets';
 import { uploadFile } from '../../assets/api/upload-file';
 import { runAssetUpload, type UploadCheckpoint, type UploadStage } from '../../assets/model/upload';
 import { useAuth } from '../../auth';
@@ -257,7 +258,16 @@ export function AssetUploadView({
             void cache.invalidateQueries({ queryKey: profileKey(user?.id || '') });
             onUploaded?.({ processing: uploaded.processing });
         } catch (cause) {
-            if (!controller.signal.aborted) setError(errorMessage(cause));
+            if (controller.signal.aborted) return;
+            if (isAxiosError(cause) && cause.response?.status === 401) {
+                toast.error('Phiên đăng nhập đã hết hạn', {
+                    id: 'asset-upload-session',
+                    description: 'Hãy đăng nhập lại để tiếp tục tải tài nguyên.',
+                    duration: 6500,
+                });
+            } else {
+                setError(errorMessage(cause));
+            }
         } finally {
             if (active.current === controller) {
                 active.current = null;
@@ -511,7 +521,7 @@ export function AssetUploadView({
                                         Tài nguyên đã sẵn sàng.
                                     </span>
                                 ) : failed ? (
-                                    <Feedback error="Không xử lý được tệp. Hãy kiểm tra định dạng và tải một bản khác." />
+                                    <Feedback error={assetProcessingError(result.data?.error)} />
                                 ) : result.isError ? (
                                     <>
                                         <Feedback

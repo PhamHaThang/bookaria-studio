@@ -8,9 +8,17 @@ import {
     useMatch,
     useSearchParams,
 } from 'react-router-dom';
-import { assetKeys, assetsApi, readAssetSearch, updateAssetSearch } from '@/features/assets';
+import { toast } from 'sonner';
+import {
+    assetKeys,
+    assetProcessingError,
+    assetsApi,
+    readAssetSearch,
+    updateAssetSearch,
+} from '@/features/assets';
 import { LibraryAssetPreview } from '@/features/assets/ui/LibraryAssetPreview';
 import { useAuth } from '@/features/auth';
+import { notificationKeys } from '@/features/notifications';
 import { errorMessage } from '@/shared/api/errors';
 import type { ListAssetsQuery } from '@/shared/contracts/api/assets.schema';
 import { IdSchema } from '@/shared/contracts/common.schema';
@@ -248,6 +256,27 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                 ? 3000
                 : false,
     });
+    const processingModels = useRef<Set<string>>(new Set());
+    useEffect(() => {
+        const assets = library ? [] : (listing.data?.data ?? []);
+        const previous = processingModels.current;
+        processingModels.current = new Set(
+            assets
+                .filter((asset) => asset.type === 'MODEL' && asset.status === 'PROCESSING')
+                .map((asset) => asset.id),
+        );
+        for (const asset of assets) {
+            if (asset.status !== 'FAILED' || !previous.has(asset.id)) continue;
+            if (userId) void cache.invalidateQueries({ queryKey: notificationKeys.all(userId) });
+            toast.error(`Chưa xử lý được “${asset.name}”`, {
+                id: `asset-processing-${asset.id}`,
+                description: assetProcessingError(asset.error),
+                action: { label: 'Xem chi tiết', onClick: () => setPreview(asset) },
+                duration: 8000,
+            });
+        }
+    }, [cache, library, listing.data, userId]);
+
     const categories = useQuery({
         queryKey: assetKeys.categories(user?.id || ''),
         queryFn: ({ signal }) => assetsApi.categories(signal),

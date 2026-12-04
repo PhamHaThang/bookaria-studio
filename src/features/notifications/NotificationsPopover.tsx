@@ -73,7 +73,11 @@ export function NotificationsPopover({
         ).values(),
     ];
     const unread = useUnreadNotifications(userId, true);
-    const count = unread.isSuccess ? unread.data.meta.total : undefined;
+    const count = unread.data?.meta.total;
+    const { refetch: refreshUnread } = unread;
+    useEffect(() => {
+        if (open) void refreshUnread({ cancelRefetch: false });
+    }, [open, refreshUnread]);
     const mutation = useMutation({
         mutationFn: (body: MarkNotificationsReadBody) => notificationsApi.read(body),
         retry: false,

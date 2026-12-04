@@ -16,7 +16,7 @@ import {
     Upload,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
     adminDate,
@@ -29,8 +29,15 @@ import {
 } from '@/features/admin';
 import { libraryApi } from '@/features/admin/library-ui';
 import { AdminPager, AdminReload } from '@/features/admin/ui';
-import { AssetThumbnail, assetKeys, assetsApi, assetTypeLabels } from '@/features/assets';
+import {
+    AssetThumbnail,
+    assetKeys,
+    assetProcessingError,
+    assetsApi,
+    assetTypeLabels,
+} from '@/features/assets';
 import { useAuth } from '@/features/auth';
+import { notificationKeys } from '@/features/notifications';
 import { profileKey } from '@/features/profile';
 import type { QueuedLibraryUpload } from '@/features/scene/ui/AssetUploadView';
 import { errorMessage } from '@/shared/api/errors';
@@ -300,6 +307,7 @@ type ModalType = 'none' | 'create' | 'upload' | 'detail' | 'edit' | 'delete';
 export function AdminLibraryPage() {
     const { user } = useAuth();
     const [params] = useSearchParams();
+    const navigate = useNavigate();
     const query = readLibrarySearch(params);
     const cache = useQueryClient();
     const [queuedUploads, setQueuedUploads] = useState<QueuedLibraryUpload[]>([]);
@@ -333,13 +341,25 @@ export function AdminLibraryPage() {
     useEffect(() => {
         if (!settledUploads.length) return;
         const finished = new Set(settledUploads.map(({ id }) => id));
+        if (
+            user?.id &&
+            settledUploads.some((asset) => asset.type === 'MODEL' && asset.status === 'FAILED')
+        ) {
+            void cache.invalidateQueries({ queryKey: notificationKeys.all(user.id) });
+        }
         const removeFinished = () =>
             setQueuedUploads((assets) => assets.filter(({ id }) => !finished.has(id)));
-        for (const { id, name, status, scope } of settledUploads) {
+        for (const { id, name, status, scope, error } of settledUploads) {
             const toastId = `library-publish-${id}`;
             if (status === 'FAILED') {
-                toast.error(`Không xử lý được tài nguyên "${name}". Hãy kiểm tra tệp và tải lại.`, {
-                    id: toastId,
+                toast.error(`Chưa xử lý được “${name}”`, {
+                    id: `asset-processing-${id}`,
+                    description: assetProcessingError(error),
+                    action: {
+                        label: 'Xem chi tiết',
+                        onClick: () => void navigate(`/assets/${id}`),
+                    },
+                    duration: 8000,
                 });
             } else if (status === 'READY' && scope === 'library') {
                 toast.success(`Đã thêm tài nguyên "${name}" vào thư viện dùng chung.`, {
@@ -357,7 +377,7 @@ export function AdminLibraryPage() {
         } else {
             removeFinished();
         }
-    }, [cache, refreshLibrary, settledUploads, user?.id]);
+    }, [cache, navigate, refreshLibrary, settledUploads, user?.id]);
 
     const categories = useQuery({
         queryKey: assetKeys.categories(user?.id || ''),

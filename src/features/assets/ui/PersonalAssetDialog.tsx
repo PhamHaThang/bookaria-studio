@@ -26,7 +26,13 @@ import {
 import { Separator } from '@/shared/ui/primitives/separator';
 import { Spinner } from '@/shared/ui/primitives/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/primitives/tabs';
-import { assetKeys, assetStatusLabels, assetsApi, assetTypeLabels } from '../model/assets';
+import {
+    assetKeys,
+    assetProcessingError,
+    assetStatusLabels,
+    assetsApi,
+    assetTypeLabels,
+} from '../model/assets';
 import { AssetMetadataEditor, type ThumbnailDraft } from './AssetMetadataEditor';
 
 import { AssetFilePreview, AssetPreviewState, assetDuration } from './AssetPreviewMedia';
@@ -213,10 +219,7 @@ export function PersonalAssetDialog({
                             ) : asset.status === 'FAILED' ? (
                                 <AssetPreviewState
                                     title="Chưa xử lý được tài nguyên"
-                                    description={
-                                        asset.error ||
-                                        'Tệp này hiện chưa sẵn sàng. Vui lòng chọn tài nguyên khác.'
-                                    }
+                                    description={assetProcessingError(asset.error)}
                                 />
                             ) : (
                                 <AssetFilePreview
