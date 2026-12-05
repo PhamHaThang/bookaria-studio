@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { motion, useInView } from 'motion/react';
 import { useRef, useState } from 'react';
+import { cn } from '@/shared/lib/cn';
 import { Button } from '@/shared/ui/Button';
 
 export type WorkflowStep = 'import' | 'edit' | 'publish';
@@ -48,9 +49,9 @@ function EditCursor() {
 
     return (
         <motion.div
-            className="absolute inset-0 z-10"
+            className="pointer-events-none absolute inset-0 z-10"
             initial={{ x: '79%', y: '72%', opacity: 0 }}
-            animate={{ x: '64%', y: '49%', opacity: 1 }}
+            animate={{ x: '64%', y: '43%', opacity: 1 }}
             transition={transition}
         >
             <MousePointer2 className="size-5 fill-foreground text-background drop-shadow-sm sm:size-6" />
@@ -172,31 +173,41 @@ function EditScene({ play }: { play: boolean }) {
                 </span>
             </div>
             <motion.div
-                className="absolute top-[24%] right-[18%] bottom-[27%] left-[43%]"
+                className="absolute top-[24%] right-[18%] bottom-[27%] left-[43%] flex items-center justify-center [container-type:size]"
                 initial={play ? { y: 8, opacity: 0, scale: 0.91 } : false}
                 animate={{ y: 0, opacity: 1, scale: 1 }}
                 transition={{ ...appear, ease: transition.reveal.ease }}
             >
-                <motion.div
-                    className="absolute inset-0 border border-[var(--editor-axis-z)]"
-                    initial={play ? { opacity: 0 } : false}
-                    animate={{ opacity: 1 }}
-                    transition={select}
-                >
-                    {['top-0 left-0', 'top-0 right-0', 'bottom-0 left-0', 'bottom-0 right-0'].map(
-                        (position) => (
+                <div className="relative h-[min(100cqh,calc(100cqw*3/4))] w-[min(100cqw,calc(100cqh*4/3))]">
+                    <img
+                        src="/images/home/ocean-whale.webp"
+                        alt=""
+                        className="size-full object-contain"
+                    />
+                    <motion.div
+                        data-edit-selection-frame=""
+                        className="pointer-events-none absolute top-[2%] right-[4.9%] bottom-[43.4%] left-[28.8%] rounded-[3px] border-[1.25px] border-foreground/90 bg-foreground/[0.02] shadow-[0_0_0_1px_color-mix(in_srgb,var(--bg-surface)_80%,transparent)]"
+                        initial={play ? { opacity: 0, scale: 0.985 } : false}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={select}
+                    >
+                        <span className="absolute top-0 left-1/2 h-1.5 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-foreground bg-surface shadow-xs" />
+                        <span className="absolute bottom-0 left-1/2 h-1.5 w-3 -translate-x-1/2 translate-y-1/2 rounded-full border border-foreground bg-surface shadow-xs" />
+                        <span className="absolute top-1/2 left-0 h-3 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-foreground bg-surface shadow-xs" />
+                        <span className="absolute top-1/2 right-0 h-3 w-1.5 translate-x-1/2 -translate-y-1/2 rounded-full border border-foreground bg-surface shadow-xs" />
+                        {[
+                            'top-0 left-0 -translate-x-1/2 -translate-y-1/2',
+                            'top-0 right-0 translate-x-1/2 -translate-y-1/2',
+                            'bottom-0 left-0 -translate-x-1/2 translate-y-1/2',
+                            'bottom-0 right-0 translate-x-1/2 translate-y-1/2',
+                        ].map((position) => (
                             <span
                                 key={position}
-                                className={`absolute size-1.5 border border-[var(--editor-axis-z)] bg-surface ${position}`}
+                                className={`absolute size-1.5 rounded-[1.5px] border-[1.25px] border-foreground bg-surface shadow-xs sm:size-2 ${position}`}
                             />
-                        ),
-                    )}
-                </motion.div>
-                <img
-                    src="/images/home/ocean-whale.webp"
-                    alt=""
-                    className="absolute inset-0 size-full object-contain"
-                />
+                        ))}
+                    </motion.div>
+                </div>
             </motion.div>
             <motion.div
                 className="absolute right-[4%] bottom-[4%] flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-medium text-[clamp(0.625rem,2.25cqw,0.875rem)] shadow-sm"
@@ -293,7 +304,13 @@ function PublishScene({ play }: { play: boolean }) {
 
 const previews = { import: ImportScene, edit: EditScene, publish: PublishScene };
 
-export function HomeWorkflowPreview({ step }: { step: WorkflowStep }) {
+export function HomeWorkflowPreview({
+    step,
+    className,
+}: {
+    step: WorkflowStep;
+    className?: string;
+}) {
     const stage = useRef<HTMLDivElement>(null);
     const inView = useInView(stage, { amount: 0.35 });
     const reduceMotion = useShouldReduceMotion();
@@ -306,7 +323,10 @@ export function HomeWorkflowPreview({ step }: { step: WorkflowStep }) {
     return (
         <div
             ref={stage}
-            className="@container relative isolate aspect-[1.2] min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-border bg-muted sm:aspect-[1.5]"
+            className={cn(
+                '@container relative isolate aspect-[1.2] min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-border bg-muted sm:aspect-[1.5]',
+                className,
+            )}
         >
             <div
                 aria-hidden="true"
