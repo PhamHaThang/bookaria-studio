@@ -358,7 +358,7 @@ export function StudioOverviewPage() {
                                                 <div className="grid h-14 w-12 shrink-0 place-items-center rounded-lg bg-muted p-1">
                                                     <BookCoverImage
                                                         url={book.coverUrl}
-                                                        className="rounded-sm bg-transparent"
+                                                        className="block size-auto max-h-full max-w-full rounded-[3px] shadow-[0_2px_6px_rgba(0,0,0,0.12)]"
                                                     />
                                                 </div>
                                                 <div className="grid min-w-0 flex-1 gap-1">
@@ -440,10 +440,10 @@ export function StudioOverviewPage() {
                                                 to={`/books/${book.id}/stats`}
                                                 className="flex min-w-0 items-center gap-2 rounded-xl bg-muted/55 p-2 text-foreground no-underline hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] motion-safe:transition-colors"
                                             >
-                                                <span className="relative h-12 w-9 shrink-0 rounded bg-muted">
+                                                <span className="relative grid h-12 w-10 shrink-0 place-items-center rounded-md bg-muted p-0.5">
                                                     <BookCoverImage
                                                         url={book.coverUrl}
-                                                        className="rounded bg-transparent"
+                                                        className="block size-auto max-h-full max-w-full rounded-[3px] shadow-[0_2px_6px_rgba(0,0,0,0.12)]"
                                                     />
                                                     <span className="absolute -top-1 -left-1 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground text-xs">
                                                         {index + 1}

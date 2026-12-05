@@ -77,8 +77,21 @@ export function BookStatsDialog({
                 <DialogHeader className="shrink-0 flex-row flex-wrap items-center justify-between gap-x-5 gap-y-3 px-4 pt-5 pr-14 pb-4 sm:px-6 sm:pr-14">
                     <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
                         {book ? (
-                            <div className="h-16 w-12 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
-                                <BookCoverImage url={book.coverUrl} />
+                            <div
+                                className={
+                                    book.coverUrl
+                                        ? 'flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-border shadow-xs'
+                                        : 'h-16 w-12 shrink-0 overflow-hidden rounded-md border border-border bg-surface'
+                                }
+                            >
+                                <BookCoverImage
+                                    url={book.coverUrl}
+                                    className={
+                                        book.coverUrl
+                                            ? 'block size-auto max-h-16 max-w-16'
+                                            : undefined
+                                    }
+                                />
                             </div>
                         ) : valid && detail.isPending ? (
                             <Skeleton className="h-16 w-12 shrink-0" />

@@ -96,8 +96,11 @@ export function TrashPage() {
                                     className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-surface p-3 sm:px-4 md:grid-cols-[minmax(0,1fr)_9rem_auto] md:gap-x-5"
                                 >
                                     <div className="flex min-w-0 items-center gap-3">
-                                        <div className="h-14 w-11 shrink-0 overflow-hidden rounded-md border border-border">
-                                            <BookCoverImage url={book.coverUrl} />
+                                        <div className="grid h-14 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted p-1">
+                                            <BookCoverImage
+                                                url={book.coverUrl}
+                                                className="block size-auto max-h-full max-w-full rounded-[3px] shadow-[0_2px_6px_rgba(0,0,0,0.12)]"
+                                            />
                                         </div>
                                         <div className="min-w-0">
                                             <h2 className="wrap-anywhere m-0 font-semibold text-sm">

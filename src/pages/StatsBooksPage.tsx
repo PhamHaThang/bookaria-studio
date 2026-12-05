@@ -121,8 +121,11 @@ export function StatsBooksPage() {
                                             })
                                         }
                                     >
-                                        <span className="h-14 w-11 shrink-0 overflow-hidden rounded-md bg-muted">
-                                            <BookCoverImage url={book.coverUrl} />
+                                        <span className="grid h-14 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted p-1">
+                                            <BookCoverImage
+                                                url={book.coverUrl}
+                                                className="block size-auto max-h-full max-w-full rounded-[3px] shadow-[0_2px_6px_rgba(0,0,0,0.12)]"
+                                            />
                                         </span>
                                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                                             <span

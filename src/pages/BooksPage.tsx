@@ -193,7 +193,7 @@ export function BooksPage() {
                                         <div className="absolute inset-4 grid place-items-center">
                                             <BookCoverImage
                                                 url={book.coverUrl}
-                                                className="bg-transparent motion-safe:transition-transform motion-safe:duration-200"
+                                                className="block size-auto max-h-full max-w-full rounded-sm shadow-[0_8px_18px_-5px_#0004] motion-safe:transition-transform motion-safe:duration-200"
                                             />
                                         </div>
                                         <div className="pointer-events-none absolute top-2.5 right-2.5 left-2.5 flex flex-wrap justify-end gap-1">

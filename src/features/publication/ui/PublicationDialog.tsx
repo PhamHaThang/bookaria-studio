@@ -433,8 +433,21 @@ export function PublicationDialog({
                         ) : running ? (
                             <div className="flex min-h-56 flex-col justify-center gap-6 py-2">
                                 <div className="flex items-center gap-4">
-                                    <div className="h-20 w-14 shrink-0 overflow-hidden rounded-md border border-border">
-                                        <BookCoverImage url={book.coverUrl} />
+                                    <div
+                                        className={
+                                            book.coverUrl
+                                                ? 'flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-border shadow-xs'
+                                                : 'h-20 w-14 shrink-0 overflow-hidden rounded-md border border-border bg-surface'
+                                        }
+                                    >
+                                        <BookCoverImage
+                                            url={book.coverUrl}
+                                            className={
+                                                book.coverUrl
+                                                    ? 'block size-auto max-h-20 max-w-20'
+                                                    : undefined
+                                            }
+                                        />
                                     </div>
                                     <div className="flex min-w-0 flex-1 flex-col gap-2">
                                         <h3 className="wrap-anywhere font-semibold text-base">
@@ -503,8 +516,21 @@ export function PublicationDialog({
                             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6">
                                 <div className="flex min-w-0 flex-col gap-6">
                                     <div className="flex items-center gap-4">
-                                        <div className="h-28 w-20 shrink-0 overflow-hidden rounded-lg border border-border">
-                                            <BookCoverImage url={book.coverUrl} />
+                                        <div
+                                            className={
+                                                book.coverUrl
+                                                    ? 'flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border shadow-xs'
+                                                    : 'h-28 w-20 shrink-0 overflow-hidden rounded-lg border border-border bg-surface'
+                                            }
+                                        >
+                                            <BookCoverImage
+                                                url={book.coverUrl}
+                                                className={
+                                                    book.coverUrl
+                                                        ? 'block size-auto max-h-28 max-w-28'
+                                                        : undefined
+                                                }
+                                            />
                                         </div>
                                         <div className="flex min-w-0 flex-col gap-2">
                                             <h3 className="wrap-anywhere m-0 font-semibold text-lg">

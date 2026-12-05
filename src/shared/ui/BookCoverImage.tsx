@@ -14,14 +14,17 @@ export function BookCoverImage({
     className?: string;
 }) {
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
+    const fallback = !url || failedUrl === url;
     return (
         <img
-            src={url && failedUrl !== url ? url : '/brand/bookaria-cover.svg'}
+            src={fallback ? '/brand/bookaria-cover.svg' : url}
             alt={alt}
+            width={fallback ? 600 : undefined}
+            height={fallback ? 800 : undefined}
             loading={loading}
             decoding="async"
             referrerPolicy="no-referrer"
-            className={cn('size-full min-h-0 min-w-0 bg-surface object-contain', className)}
+            className={cn('size-full min-h-0 min-w-0 bg-transparent object-contain', className)}
             onError={() => {
                 if (url) setFailedUrl(url);
             }}

@@ -39,7 +39,11 @@ export function BookCoverField({
                 <IconButton
                     type="button"
                     variant="plain"
-                    className="h-28 w-21 shrink-0 overflow-hidden rounded-lg border border-border p-0"
+                    className={
+                        preview
+                            ? 'h-auto w-auto shrink-0 overflow-hidden rounded-lg border border-border bg-transparent p-0 shadow-xs'
+                            : 'h-28 w-21 shrink-0 overflow-hidden rounded-lg border border-border bg-surface p-0'
+                    }
                     disabled={disabled}
                     aria-label="Chọn ảnh bìa sách"
                     onClick={() => input.current?.click()}
@@ -48,6 +52,7 @@ export function BookCoverField({
                         url={preview}
                         alt={file ? 'Ảnh bìa đã chọn' : 'Bìa mặc định'}
                         loading="eager"
+                        className={preview ? 'block size-auto max-h-28 max-w-28' : undefined}
                     />
                 </IconButton>
                 <div className="flex min-w-0 flex-1 flex-col items-start gap-2.5">

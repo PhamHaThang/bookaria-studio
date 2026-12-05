@@ -467,17 +467,19 @@ export function BookModerationDetailModal({
                     <>
                         <div className="space-y-2 rounded-xl bg-muted/50 p-3">
                             <div className="flex items-start gap-3">
-                                <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface text-muted-foreground sm:size-12">
-                                    {book.coverUrl ? (
+                                {book.coverUrl ? (
+                                    <div className="flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border shadow-xs">
                                         <img
                                             src={book.coverUrl}
                                             alt=""
-                                            className="size-full object-contain"
+                                            className="block size-auto max-h-12 max-w-12 object-contain sm:max-h-14 sm:max-w-14"
                                         />
-                                    ) : (
+                                    </div>
+                                ) : (
+                                    <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface text-muted-foreground sm:size-12">
                                         <BookOpen className="size-5" aria-hidden="true" />
-                                    )}
-                                </div>
+                                    </div>
+                                )}
                                 <div className="min-w-0 flex-1 space-y-1.5">
                                     <h3 className="wrap-anywhere m-0 font-semibold text-base">
                                         {book.title}

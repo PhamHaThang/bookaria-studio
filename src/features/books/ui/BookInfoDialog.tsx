@@ -312,12 +312,21 @@ export function BookInfoDialog({
                                         disabled={busy}
                                         aria-label="Chọn ảnh bìa sách"
                                         onClick={() => input.current?.click()}
-                                        className="flex h-32 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface"
+                                        className={
+                                            cover
+                                                ? 'flex h-auto w-auto shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-transparent p-0 shadow-xs'
+                                                : 'flex h-32 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface p-0'
+                                        }
                                     >
                                         <BookCoverImage
                                             url={cover}
                                             alt="Ảnh bìa sách"
                                             loading="eager"
+                                            className={
+                                                cover
+                                                    ? 'block size-auto max-h-32 max-w-32'
+                                                    : undefined
+                                            }
                                         />
                                     </ActionButton>
                                     <div className="flex min-w-0 flex-col items-start gap-3">
