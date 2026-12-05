@@ -38,15 +38,15 @@ import {
 } from '../model/interaction-templates';
 import { InteractionTemplateSetup } from './InteractionTemplateSetup';
 
-const templates = [...interactionTemplates.filter((template) => template.id !== 'custom')].sort(
-    (a, b) => {
+const templates = interactionTemplates
+    .filter((template) => template.id !== 'custom')
+    .toSorted((a, b) => {
         const order = ['listen', 'reveal', 'toggle', 'quiz', 'video', 'reveal-audio'];
         return (
             (order.includes(a.id) ? order.indexOf(a.id) : 99) -
             (order.includes(b.id) ? order.indexOf(b.id) : 99)
         );
-    },
-);
+    });
 const groups = [...new Set(templates.map((template) => template.group))];
 const icons = {
     custom: CircleHelp,

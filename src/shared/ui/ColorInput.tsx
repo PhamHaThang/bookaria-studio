@@ -116,7 +116,10 @@ export function ColorInput({
                 onChange={(event) => update(event.currentTarget.value)}
                 onBlur={() => session.finish()}
                 onKeyDown={(event) => {
-                    if (event.key === 'Enter') session.finish();
+                    if (event.key === 'Enter') {
+                        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                        session.finish();
+                    }
                 }}
                 className="mt-0 flex-1"
             />

@@ -95,7 +95,7 @@ function ActivePreview({
     const stage = useRef<LocalPreviewStage | null>(null),
         runtime = useRef<PageRuntime | null>(null);
     const pages = useMemo(
-        () => [...book.pages].sort((a, b) => a.orderIndex - b.orderIndex),
+        () => book.pages.toSorted((a, b) => a.orderIndex - b.orderIndex),
         [book.pages],
     );
     const [previewPageId, setPreviewPageId] = useState(() => pages[0]?.id || page.id);

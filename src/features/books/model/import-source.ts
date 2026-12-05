@@ -72,7 +72,7 @@ export function validateImportFiles(input: File[]) {
         throw new Error('Tổng ảnh tối đa 100 MB. Hãy chia thành các lần nhập nhỏ hơn.');
     return {
         kind: 'images' as const,
-        files: [...input].sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true })),
+        files: input.toSorted((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true })),
     };
 }
 

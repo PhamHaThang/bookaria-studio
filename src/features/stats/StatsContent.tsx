@@ -54,7 +54,7 @@ const countAxis = {
 } as const;
 
 export function StatsContent({ stats }: { stats: BookStats }) {
-    const days = [...stats.opensByDay].sort((a, b) => a.date.localeCompare(b.date));
+    const days = stats.opensByDay.toSorted((a, b) => a.date.localeCompare(b.date));
     const first = days[0];
     const last = days.at(-1);
     const hasEvents = Object.values(stats.totals).some((value) => value > 0);
