@@ -424,6 +424,27 @@ export function InteractionEditor({
         id: string;
         position: { x: number; y: number };
     } | null>(null);
+    const objectChoiceRef = useRef<HTMLFieldSetElement>(null);
+    useEffect(() => {
+        if (!objectChoice) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                setObjectChoice(null);
+            }
+        };
+        const onPointerDown = (event: PointerEvent) => {
+            if (event.target instanceof Node && objectChoiceRef.current?.contains(event.target))
+                return;
+            setObjectChoice(null);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        document.addEventListener('pointerdown', onPointerDown, true);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            document.removeEventListener('pointerdown', onPointerDown, true);
+        };
+    }, [objectChoice]);
     useEffect(() => {
         if (!assistantOpen) return;
         setShowInspector(false);
@@ -1163,6 +1184,7 @@ export function InteractionEditor({
         (event: InteractionStepEvent) => {
             if (!test) return;
             if (event.ruleId !== test.rule.id) return;
+            if (event.state === 'cancelled' && event.superseded) return;
             try {
                 const step = event.nodeId
                     ? test.graph.nodes.find((node) => node.id === event.nodeId)
@@ -1599,6 +1621,7 @@ export function InteractionEditor({
                                 />
                                 {objectChoice && !assistantOpen && (
                                     <fieldset
+                                        ref={objectChoiceRef}
                                         aria-label="Thêm tương tác từ đối tượng"
                                         className="absolute top-4 left-4 z-10 flex w-72 flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-lg"
                                     >

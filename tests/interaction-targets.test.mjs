@@ -154,3 +154,32 @@ test('clearing a stop-audio selection is incomplete and never silently stops eve
         'all-audio',
     );
 });
+
+test('interactionCount conditions exclude audio objects while visible checks keep them', () => {
+    const countChoices = workflowTargetChoices(
+        {
+            type: 'condition',
+            test: { type: 'interactionCount', objectId: 'text', min: 1 },
+            delayMsSchema: 0,
+        },
+        trigger,
+        scene,
+        assets,
+    );
+    assert.ok(countChoices);
+    assert.ok(!countChoices.options.some((item) => item.value === 'object:audio'));
+    assert.ok(countChoices.options.some((item) => item.value === 'object:text'));
+
+    const visibleChoices = workflowTargetChoices(
+        {
+            type: 'waitUntil',
+            test: { type: 'visible', objectId: 'audio', value: true },
+            delayMsSchema: 0,
+        },
+        trigger,
+        scene,
+        assets,
+    );
+    assert.ok(visibleChoices);
+    assert.ok(visibleChoices.options.some((item) => item.value === 'object:audio'));
+});

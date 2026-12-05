@@ -82,6 +82,18 @@ test('a resized preview and oblique camera direction still fit every corner', ()
     inside(bounds, camera);
     assert(camera.up.equals(new Vector3(0, 1, 0)));
 });
+test('preserves Z-up camera orientation when focusing in the scene editor', () => {
+    const bounds = new Box3(new Vector3(-1, -1, 0), new Vector3(1, 1, 0.5)),
+        camera = new PerspectiveCamera(40, 1.5);
+    camera.up.set(0, 0, 1);
+    fitPreviewCamera(bounds, camera, new Vector3(0, -0.5, 1), 1.35);
+    inside(bounds, camera);
+    assert(camera.up.equals(new Vector3(0, 0, 1)));
+    // Polar view straight down +Z must stay Z-up and fit cleanly.
+    fitPreviewCamera(bounds, camera, new Vector3(0, 0, 1), 1.35);
+    inside(bounds, camera);
+    assert(camera.up.equals(new Vector3(0, 0, 1)));
+});
 test('rejects empty, zero or non-finite model bounds and invalid viewports', () => {
     assert.throws(() => fitPreviewCamera(new Box3(), new PerspectiveCamera()));
     const box = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));

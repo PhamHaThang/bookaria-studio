@@ -81,7 +81,14 @@ export function workflowTargetChoices(
     if (action && !('objectId' in action) && conditionObject === undefined) return null;
     if (!action && (trigger.type === 'onAnswer' || trigger.type === 'onStateCondition'))
         return null;
-    const type = action ? action.type : trigger.type === 'onAnimationEnd' ? trigger.type : 'onTap';
+    const type = action
+        ? (action.type === 'condition' || action.type === 'waitUntil') &&
+          action.test.type === 'interactionCount'
+            ? 'onTap'
+            : action.type
+        : trigger.type === 'onAnimationEnd'
+          ? trigger.type
+          : 'onTap';
     const candidates = targetObjects(scene.objects, type);
     const options: TargetOption[] = candidates.map((object) => ({
         value: `object:${object.id}`,

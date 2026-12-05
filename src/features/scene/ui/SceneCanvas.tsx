@@ -808,6 +808,7 @@ export function SceneCanvas(props: Props) {
             stopTheme();
             finishAudioPress();
             finishAnnotationDrag(true);
+            finishTransform(true);
             disposed = true;
             latest.current.loadStore.clear();
             if (marqueeHost.current) marqueeHost.current.hidden = true;

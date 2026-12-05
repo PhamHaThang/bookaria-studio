@@ -2,12 +2,12 @@
     "source": "bookaria-viewer/src/scene-core",
     "files": {
         "buildScene.ts": {
-            "source": "67553c1814d3e5b6cb0b1af910eb7a414af8b9ee5240d873eff1cd0320adeab7",
-            "snapshot": "b39df671378fe4d1420ae6a3f69978ad4a760b17f8025ec515e80f13a47593d7"
+            "source": "d87dee70ac8b313d75a34517e17b1827807f38b4fbf3e51c3cec6c92a3309d08",
+            "snapshot": "b699d52bfd64d74a0f1a22af492fa30303064910ef2edb30b677ce651e05f9f1"
         },
         "InteractionRunner.ts": {
-            "source": "706ffe3c9d7b0961c3dedbac265f82c4b4c60dbf51c498509144ff168b04dca7",
-            "snapshot": "8074d200ef6fa8d3cd2fbaeead59bbcc6546531646b77d54c100aa43961248b0"
+            "source": "cc76a4a248a5e2cdb14af68e1d8d9ba0a6b98fbc40bf2e6a8c0e22e853e01118",
+            "snapshot": "317542e0ae473df1ea907b2e460fbb238b6a4f24443bcb2b96888c41b7656a9c"
         },
         "WorkflowState.ts": {
             "source": "3c4114fb92df0d8407d5649993545296bf9e44e6b3a42590d1b0024dce1941fe",
@@ -18,12 +18,12 @@
             "snapshot": "778c30dd7cc86606a0bd913ffce6453bf5d28b5ec292ec09472e7e8b237c6d86"
         },
         "MediaElementPool.ts": {
-            "source": "00915bb96f79c0c98d4ee4312be915f4d4df3ffe44e5d7db80d5f6a8f30be085",
-            "snapshot": "00915bb96f79c0c98d4ee4312be915f4d4df3ffe44e5d7db80d5f6a8f30be085"
+            "source": "0d6b3ca474973efbb5b4ecb1e83190d39240732063fc341bd853bbacf6c6e843",
+            "snapshot": "0d6b3ca474973efbb5b4ecb1e83190d39240732063fc341bd853bbacf6c6e843"
         },
         "ModelControls.ts": {
-            "source": "008d63aa0db8f29d135fd58f6a8159b44cac2349e6e9b303dd91f3e770e8cf2b",
-            "snapshot": "b035beed167532d9bcac4405810cddd768083c93e49bf743e3373bfd6124bc35"
+            "source": "4e5a3f6c87ef69c6b2212c0dd363f2250bbe25ff4d7052d8154ec7f7c4a70404",
+            "snapshot": "60fa06b4148c5d78b35beeb5e0ba3e5b866156eb3f9e1d66abda325d46c997e0"
         },
         "ModelControlAnimations.ts": {
             "source": "c8aae7c0c01657b7aae940c2f6c25df307de221861a9107ed8134eda2abb552c",

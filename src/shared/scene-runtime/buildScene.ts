@@ -42,6 +42,8 @@ type Node = {
     audioCard?: ReturnType<typeof createAudioCard>;
     releaseAudio?: () => void;
     textTap?: (uv?: { x: number; y: number }) => void;
+    textHit?: (uv?: { x: number; y: number }) => boolean;
+    textButtonHit?: (uv?: { x: number; y: number }) => boolean;
     setTextExpanded?: (expanded: boolean) => boolean;
 };
 const radians = (n: number) => THREE.MathUtils.degToRad(n);
@@ -99,6 +101,7 @@ export async function buildScene(
     const visibilityGeneration = new Map<string, number>();
     const animationListeners = new Map<string, () => void>();
     const visibilityProgress = new Map<string, number>();
+    const visibilityTarget = new Map<string, boolean>();
     const runner = new InteractionRunner(page.scene.interactions, execute, hooks.notice, sleep, {
         ...hooks,
         pageId: page.pageId,
@@ -315,6 +318,7 @@ export async function buildScene(
             const settle = (reason: 'ended' | 'interrupted' | 'error') => {
                 cleanup();
                 if (reason === 'ended') resolve();
+                else if (reason === 'error') reject(new Error('Không phát được âm thanh.'));
                 else reject(new InteractionCancelledError());
             };
             const onAbort = () => {
@@ -517,6 +521,12 @@ export async function buildScene(
             actionSignal.throwIfAborted();
             const fallbackRole: AudioRole = action.loop ? 'bgm' : 'interactive';
             const element = getAudio(action.assetId, action.assetId, fallbackRole);
+            const isPageChannel =
+                audio.get('background') === element || audio.get('narration') === element;
+            const isCardAudio = [...nodes.values()].some((node) => node.audio === element);
+            if (!isPageChannel && (!isCardAudio || action.loop)) {
+                audioRoles.set(element, fallbackRole);
+            }
             const mode = action.interrupt ?? 'channel';
             const wait = Boolean(action.waitForEnd && !action.loop);
             settleAudioWaiters(element, 'interrupted');
@@ -594,7 +604,9 @@ export async function buildScene(
             return;
         }
         if (action.type === 'setVisible' || action.type === 'toggleVisible') {
-            const visible = action.type === 'setVisible' ? action.value : !node.root.visible;
+            const currentTarget = visibilityTarget.get(node.spec.id) ?? node.root.visible;
+            const visible = action.type === 'setVisible' ? action.value : !currentTarget;
+            visibilityTarget.set(node.spec.id, visible);
             const generation = (visibilityGeneration.get(node.spec.id) || 0) + 1;
             visibilityGeneration.set(node.spec.id, generation);
             // Root visibility is separate from author-defined opacity of image/materials.
@@ -617,8 +629,9 @@ export async function buildScene(
             // Hiding an already hidden object must not briefly satisfy a visible condition.
             node.root.visible = visible || start > 0;
             runner.progress.notify();
+            let completed = false;
             try {
-                const completed = await tween(
+                completed = await tween(
                     `${node.spec.id}:visible`,
                     action.durationMs,
                     actionSignal,
@@ -637,7 +650,7 @@ export async function buildScene(
                     visibilityProgress.set(node.spec.id, visible ? 1 : 0);
                 }
             } finally {
-                if (visibilityGeneration.get(node.spec.id) === generation)
+                if (completed && visibilityGeneration.get(node.spec.id) === generation)
                     for (const item of materials) {
                         item.material.opacity = item.opacity;
                         item.material.transparent = item.transparent;
@@ -759,6 +772,8 @@ export async function buildScene(
                 });
                 node.billboard.content.add(visual.group);
                 node.textTap = visual.tap ?? visual.next;
+                node.textHit = visual.isHit;
+                node.textButtonHit = visual.isButtonHit;
                 node.setTextExpanded = visual.setExpanded;
                 if (presentation?.kind === 'annotation' && presentation.description) {
                     node.textTap = visual.toggleDescription
@@ -773,7 +788,9 @@ export async function buildScene(
                     presentation.buttonUrl
                 ) {
                     const url = presentation.buttonUrl;
-                    node.textTap = () => hooks.link(url);
+                    node.textTap = (uv) => {
+                        if (!node.textButtonHit || node.textButtonHit(uv)) hooks.link(url);
+                    };
                 }
             } else if (spec.type === 'video') {
                 const asset = assets[spec.assetId];
@@ -1092,11 +1109,83 @@ export async function buildScene(
                     if (current === lifecycle) stopMedia();
                 }
             },
+            pickTap(hits: THREE.Intersection[]) {
+                const hasOwnTap = (id: string) =>
+                    page.scene.interactions.some(
+                        (rule) =>
+                            rule.enabled &&
+                            rule.trigger.type === 'onTap' &&
+                            rule.trigger.objectId === id,
+                    );
+                const isMaterialVisible = (object: THREE.Object3D) => {
+                    if (!(object instanceof THREE.Mesh)) return true;
+                    const mats = Array.isArray(object.material)
+                        ? object.material
+                        : [object.material];
+                    return mats.some((mat) => mat.visible !== false);
+                };
+                const isOverlayObject = (object: THREE.Object3D) => {
+                    if (object.renderOrder >= 100) return true;
+                    if (!(object instanceof THREE.Mesh)) return false;
+                    const mats = Array.isArray(object.material)
+                        ? object.material
+                        : [object.material];
+                    return mats.some((mat) => mat.depthTest === false);
+                };
+                const isInteractiveNode = (node: Node, uv?: { x: number; y: number }) => {
+                    if (hasOwnTap(node.spec.id)) return true;
+                    if (node.audio || node.video) return true;
+                    if (node.textButtonHit) return node.textButtonHit(uv);
+                    return Boolean(node.textTap);
+                };
+                let paperDistance = Number.POSITIVE_INFINITY;
+                type Picked = { id: string; hit: THREE.Intersection };
+                let overlayInteractive: Picked | null = null;
+                let sceneInteractive: Picked | null = null;
+                let overlayAny: Picked | null = null;
+                let sceneAny: Picked | null = null;
+                for (const hit of hits) {
+                    let object: THREE.Object3D | null = hit.object;
+                    let id: string | undefined;
+                    let visible = isMaterialVisible(hit.object);
+                    while (object) {
+                        visible &&= object.visible;
+                        if (object.userData.objectId) id = object.userData.objectId;
+                        object = object.parent;
+                    }
+                    if (!visible) continue;
+                    if (
+                        hit.object.name === 'page-background' ||
+                        hit.object.name === 'page-background-image'
+                    ) {
+                        paperDistance = Math.min(paperDistance, hit.distance);
+                        continue;
+                    }
+                    if (!id) continue;
+                    const node = nodes.get(id);
+                    if (!node?.root.visible) continue;
+                    if (visibilityTarget.get(id) === false) continue;
+                    if (node.textHit && !node.textHit(hit.uv)) continue;
+                    const overlay = isOverlayObject(hit.object);
+                    if (!overlay && hit.distance > paperDistance + 1e-4) continue;
+                    const interactive = isInteractiveNode(node, hit.uv);
+                    const candidate = { id, hit };
+                    if (overlay) {
+                        if (interactive) overlayInteractive ??= candidate;
+                        else overlayAny ??= candidate;
+                    } else {
+                        if (interactive) sceneInteractive ??= candidate;
+                        else sceneAny ??= candidate;
+                    }
+                }
+                return overlayInteractive ?? sceneInteractive ?? overlayAny ?? sceneAny;
+            },
             tap(id: string, uv?: { x: number; y: number }) {
                 if (disposed) return;
                 dirty = true;
                 const tapped = nodes.get(id);
                 if (tapped?.root.visible) {
+                    if (uv && tapped.textHit && !tapped.textHit(uv)) return;
                     const ownTap = page.scene.interactions.some(
                         (rule) =>
                             rule.enabled &&
@@ -1104,6 +1193,8 @@ export async function buildScene(
                             rule.trigger.objectId === id,
                     );
                     if (tapped.audio && ((uv && tapped.audioCard?.isPlayHit(uv)) || !ownTap)) {
+                        for (const [otherId, node] of nodes)
+                            if (otherId !== id) node.setTextExpanded?.(false);
                         const element = tapped.audio;
                         if (element.paused || element.error) {
                             if (element.error) element.load();
@@ -1112,24 +1203,47 @@ export async function buildScene(
                             safePlay(element);
                         } else {
                             playAttempts.set(element, (playAttempts.get(element) || 0) + 1);
+                            pendingMedia.delete(element);
                             blockedMedia.delete(element);
                             element.pause();
+                            settleAudioWaiters(element, 'interrupted');
                         }
                         syncBgmDucking();
                         hooks.tap?.(id);
                         return;
                     }
                     if (tapped.video && !ownTap) {
+                        for (const [otherId, node] of nodes)
+                            if (otherId !== id) node.setTextExpanded?.(false);
                         if (tapped.video.paused || tapped.video.error) {
                             if (tapped.video.error) tapped.video.load();
                             safePlay(tapped.video);
-                        } else tapped.video.pause();
+                        } else {
+                            playAttempts.set(
+                                tapped.video,
+                                (playAttempts.get(tapped.video) || 0) + 1,
+                            );
+                            pendingMedia.delete(tapped.video);
+                            blockedMedia.delete(tapped.video);
+                            tapped.video.pause();
+                        }
                         hooks.tap?.(id);
                         return;
                     }
                     for (const [otherId, node] of nodes)
                         if (otherId !== id) node.setTextExpanded?.(false);
-                    nodes.get(id)?.textTap?.(uv);
+                    if (tapped.textButtonHit) {
+                        const hitButton = tapped.textButtonHit(uv);
+                        if (hitButton) {
+                            tapped.textTap?.(uv);
+                            if (uv && ownTap) {
+                                hooks.tap?.(id);
+                                return;
+                            }
+                        }
+                    } else {
+                        tapped.textTap?.(uv);
+                    }
                     hooks.tap?.(id);
                     void runner.fire({ type: 'onTap', objectId: id });
                 }
@@ -1142,9 +1256,11 @@ export async function buildScene(
                         value || (node?.spec.type === 'video' && node.spec.muted) || false;
                 }
             },
-            retryMedia() {
+            retryMedia(excludeObjectId?: string) {
                 if (disposed || suspended) return;
+                const excluded = excludeObjectId ? nodes.get(excludeObjectId) : undefined;
                 for (const element of blockedMedia) {
+                    if (element === excluded?.audio || element === excluded?.video) continue;
                     if (element.error) element.load();
                     safePlay(element);
                 }

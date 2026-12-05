@@ -27,6 +27,8 @@ type TextVisual = {
     next?: () => void;
     setPage?: (page: number) => number;
     tap?: (uv?: { x: number; y: number }) => number;
+    isHit?: (uv?: { x: number; y: number }) => boolean;
+    isButtonHit?: (uv?: { x: number; y: number }) => boolean;
 };
 function linesOf(text: string, ctx: CanvasRenderingContext2D, width: number) {
     const result: string[] = [];
@@ -222,6 +224,7 @@ export async function createTextVisual(
                 texture.needsUpdate = true;
             },
             tap: (uv) => update(bubble.tap(uv)),
+            isHit: (uv) => bubble.isBodyHit(uv),
             updateColors: (colors) => {
                 palette = colors;
                 bubble.setColors(
@@ -246,10 +249,11 @@ export async function createTextVisual(
     const setFont = (size: number, bold = spec.style.bold) => {
         ctx.font = `${bold ? 700 : 400} ${size}px ${family}`;
     };
+    let screenLayout: ReturnType<typeof drawScreenText> | undefined;
     const draw = () => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         if (presentation?.kind === 'screen') {
-            drawScreenText(
+            screenLayout = drawScreenText(
                 canvas,
                 ctx,
                 {
@@ -323,6 +327,23 @@ export async function createTextVisual(
     }
     return {
         group,
+        isButtonHit:
+            presentation?.kind === 'screen'
+                ? (uv) => {
+                      if (!screenLayout?.buttonRect) return false;
+                      if (!uv) return true;
+                      const x = uv.x * screenLayout.width;
+                      const y = (1 - uv.y) * screenLayout.height;
+                      const rect = screenLayout.buttonRect;
+                      const slop = 12;
+                      return (
+                          x >= rect.x - slop &&
+                          x <= rect.x + rect.width + slop &&
+                          y >= rect.y - slop &&
+                          y <= rect.y + rect.height + slop
+                      );
+                  }
+                : undefined,
         updateColors: (colors) => {
             palette = colors;
             draw();

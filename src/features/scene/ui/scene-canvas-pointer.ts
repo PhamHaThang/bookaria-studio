@@ -48,6 +48,40 @@ type PointerOptions = {
     finishTransform: (cancelled?: boolean) => boolean;
 };
 
+type ProbeControls = TransformControls & {
+    _getPointer?: (event: PointerEvent) => { x: number; y: number; button: number };
+    pointerHover?: (pointer: { x: number; y: number; button: number }) => void;
+};
+
+function isObjectVisible(object: THREE.Object3D) {
+    let current: THREE.Object3D | null = object;
+    while (current) {
+        if (!current.visible) return false;
+        current = current.parent;
+    }
+    if ('material' in object) {
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        const hasVisibleMaterial = materials.some(
+            (material) =>
+                material instanceof THREE.Material &&
+                material.visible &&
+                (!material.transparent || material.opacity > 0.01),
+        );
+        if (materials.length > 0 && !hasVisibleMaterial) return false;
+    }
+    return true;
+}
+
+function isOverlayObject(object: THREE.Object3D) {
+    if (object.renderOrder >= 100) return true;
+    if ('material' in object) {
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        if (materials.some((material) => material instanceof THREE.Material && !material.depthTest))
+            return true;
+    }
+    return false;
+}
+
 export function bindSceneCanvasPointer({
     element,
     canvas,
@@ -72,7 +106,9 @@ export function bindSceneCanvasPointer({
 }: PointerOptions) {
     let spaceHeld = false;
     let cameraPointer: number | null = null;
+    let gizmoPointer: number | null = null;
     let cameraClick = false;
+    const pointers = new Set<number>();
     let zoomDrag: { id: number; y: number; start: DollyStart } | null = null;
     let annotationDrag: {
         pointerId: number;
@@ -87,12 +123,23 @@ export function bindSceneCanvasPointer({
         '[data-annotation-placement-marker]',
     );
     const placementRay = new THREE.Raycaster();
+    placementRay.params.Line.threshold = 0.03;
+    placementRay.params.Points.threshold = 0.03;
     const placementPointer = new THREE.Vector2();
+    const tapSlop = (event: PointerEvent) => (event.pointerType === 'touch' ? 12 : 4);
+    function capturePointer(pointerId: number) {
+        try {
+            canvas.setPointerCapture(pointerId);
+        } catch {
+            // Synthetic or already-released pointers cannot be captured.
+        }
+    }
     function hidePlacementMarker() {
         if (placementMarker) placementMarker.hidden = true;
     }
     function annotationSurface(event: PointerEvent) {
         const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return undefined;
         placementPointer.set(
             ((event.clientX - rect.left) / rect.width) * 2 - 1,
             (-(event.clientY - rect.top) / rect.height) * 2 + 1,
@@ -104,10 +151,14 @@ export function bindSceneCanvasPointer({
                     node.status === 'ready' &&
                     node.root.visible &&
                     node.spec.type !== 'label' &&
+                    node.spec.type !== 'audio' &&
+                    node.spec.type !== 'hotspot' &&
                     !(node.spec.type === 'text' && node.spec.presentation?.kind === 'annotation'),
             )
             .map((node) => node.root);
-        return placementRay.intersectObjects([...surfaces, paper], true)[0]?.point;
+        return placementRay
+            .intersectObjects([...surfaces, paper], true)
+            .find((hit) => isObjectVisible(hit.object))?.point;
     }
     function placeAtPointer(event: PointerEvent) {
         const point = annotationSurface(event);
@@ -144,7 +195,10 @@ export function bindSceneCanvasPointer({
     let selecting: { id: number; x: number; y: number; moved: boolean; box: boolean } | null = null;
     function hitDetail(event: PointerEvent, selectedOnly = false) {
         const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return null;
         const ray = new THREE.Raycaster();
+        ray.params.Line.threshold = 0.03;
+        ray.params.Points.threshold = 0.03;
         ray.setFromCamera(
             new THREE.Vector2(
                 ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -162,12 +216,20 @@ export function bindSceneCanvasPointer({
                 .map((node) => node.root),
             true,
         );
+        let fallback: { id: string; hit: THREE.Intersection } | null = null;
         for (const hit of hits) {
+            if (!isObjectVisible(hit.object)) continue;
             let root: THREE.Object3D | null = hit.object;
             while (root && !root.userData.objectId) root = root.parent;
-            if (root) return { id: root.userData.objectId as string, hit };
+            if (!root) continue;
+            const id = root.userData.objectId as string;
+            const node = nodes.get(id);
+            if (node?.textVisual?.isHit && !node.textVisual.isHit(hit.uv)) continue;
+            const candidate = { id, hit };
+            if (isOverlayObject(hit.object)) return candidate;
+            fallback ??= candidate;
         }
-        return null;
+        return fallback;
     }
     function hitObject(event: PointerEvent) {
         return hitDetail(event)?.id ?? null;
@@ -225,7 +287,11 @@ export function bindSceneCanvasPointer({
         }
         controls.enabled = true;
         orbit.enabled = true;
-        canvas.style.cursor = spaceHeld ? 'all-scroll' : 'grab';
+        canvas.style.cursor = spaceHeld
+            ? 'all-scroll'
+            : latest.current.annotationToPlace
+              ? 'crosshair'
+              : '';
         if (canvas.hasPointerCapture(previous.pointerId))
             canvas.releasePointerCapture(previous.pointerId);
         return true;
@@ -256,6 +322,7 @@ export function bindSceneCanvasPointer({
     }
     function restoreNavigation() {
         cameraPointer = null;
+        gizmoPointer = null;
         cameraClick = false;
         zoomDrag = null;
         controls.enabled = true;
@@ -278,12 +345,26 @@ export function bindSceneCanvasPointer({
         canvas.style.cursor = pan ? 'all-scroll' : 'move';
     }
     const pointerDown = (event: PointerEvent) => {
+        pointers.add(event.pointerId);
+        if (
+            isDragging() ||
+            zoomDrag ||
+            audioPress ||
+            annotationDrag ||
+            selecting ||
+            cameraPointer !== null ||
+            gizmoPointer !== null ||
+            pointers.size > 1
+        ) {
+            if (cameraPointer !== null) cameraClick = false;
+            return;
+        }
         start.set(event.clientX, event.clientY);
         canvas.focus({ preventScroll: true });
-        if (isDragging() || zoomDrag) return;
         if (event.button === 1) {
             stopOrbitMomentum();
             const rect = canvas.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
             zoomDrag = {
                 id: event.pointerId,
                 y: event.clientY,
@@ -299,7 +380,7 @@ export function bindSceneCanvasPointer({
             controls.enabled = false;
             orbit.enabled = false;
             canvas.style.cursor = 'ns-resize';
-            canvas.setPointerCapture(event.pointerId);
+            capturePointer(event.pointerId);
             // Prevent browser auto-scroll and let only this zoom handler own the gesture.
             event.preventDefault();
             event.stopImmediatePropagation();
@@ -324,8 +405,17 @@ export function bindSceneCanvasPointer({
             beginCameraNavigation(event, false, true);
             return;
         }
+        // Refresh TransformControls axis at press time so touch hits work and stale mouse axes clear.
+        if (controls.object && controls.enabled && !event.ctrlKey && !event.metaKey) {
+            const rect = canvas.getBoundingClientRect();
+            const probe = controls as ProbeControls;
+            if (rect.width > 0 && rect.height > 0 && probe._getPointer && probe.pointerHover) {
+                probe.pointerHover(probe._getPointer(event));
+            }
+        }
         // A visible gizmo takes priority over Shift marquee selection.
         if (controls.axis && controls.object && !event.ctrlKey && !event.metaKey) {
+            gizmoPointer = event.pointerId;
             setShift(event.shiftKey);
             stopOrbitMomentum();
             orbit.enabled = false;
@@ -343,7 +433,7 @@ export function bindSceneCanvasPointer({
                 };
                 controls.enabled = false;
                 orbit.enabled = false;
-                canvas.setPointerCapture(event.pointerId);
+                capturePointer(event.pointerId);
                 event.preventDefault();
                 event.stopImmediatePropagation();
                 return;
@@ -363,7 +453,7 @@ export function bindSceneCanvasPointer({
                 controls.enabled = false;
                 orbit.enabled = false;
                 canvas.style.cursor = 'grabbing';
-                canvas.setPointerCapture(event.pointerId);
+                capturePointer(event.pointerId);
                 event.preventDefault();
                 event.stopImmediatePropagation();
                 return;
@@ -383,7 +473,7 @@ export function bindSceneCanvasPointer({
         stopOrbitMomentum();
         orbit.enabled = false;
         controls.enabled = false;
-        canvas.setPointerCapture(event.pointerId);
+        capturePointer(event.pointerId);
         event.preventDefault();
         event.stopImmediatePropagation();
     };
@@ -398,7 +488,8 @@ export function bindSceneCanvasPointer({
             event.stopImmediatePropagation();
             if (
                 !annotationDrag.moved &&
-                Math.hypot(event.clientX - annotationDrag.x, event.clientY - annotationDrag.y) <= 4
+                Math.hypot(event.clientX - annotationDrag.x, event.clientY - annotationDrag.y) <=
+                    tapSlop(event)
             )
                 return;
             const offset = annotationLabelOffset(
@@ -430,7 +521,7 @@ export function bindSceneCanvasPointer({
         if (
             !event.buttons &&
             !isDragging() &&
-            !cameraPointer &&
+            cameraPointer === null &&
             !spaceHeld &&
             !latest.current.annotationToPlace
         )
@@ -466,7 +557,8 @@ export function bindSceneCanvasPointer({
         if (!selecting || selecting.id !== event.pointerId) return;
         event.stopImmediatePropagation();
         if (
-            Math.hypot(event.clientX - selecting.x, event.clientY - selecting.y) <= 4 &&
+            Math.hypot(event.clientX - selecting.x, event.clientY - selecting.y) <=
+                tapSlop(event) &&
             !selecting.moved
         )
             return;
@@ -481,11 +573,21 @@ export function bindSceneCanvasPointer({
         overlay.style.height = `${box.bottom - box.top}px`;
     };
     const pointerUp = (event: PointerEvent) => {
+        pointers.delete(event.pointerId);
+        if (gizmoPointer !== null) {
+            if (event.pointerId === gizmoPointer) {
+                gizmoPointer = null;
+                return;
+            }
+            if (isDragging()) event.stopImmediatePropagation();
+            return;
+        }
         if (audioPress?.pointerId === event.pointerId) {
             const pressed = audioPress;
             finishAudioPress();
             if (
-                Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= 4 &&
+                Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <=
+                    tapSlop(event) &&
                 audioButton(event) === pressed.id
             ) {
                 latest.current.onSelect([pressed.id]);
@@ -512,9 +614,10 @@ export function bindSceneCanvasPointer({
         if (cameraPointer === event.pointerId) {
             const select =
                 cameraClick &&
+                pointers.size === 0 &&
                 event.button === 0 &&
                 !latest.current.disabled &&
-                start.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) <= 4;
+                start.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) <= tapSlop(event);
             restoreNavigation();
             if (select && latest.current.annotationToPlace) {
                 placeAtPointer(event);
@@ -555,17 +658,20 @@ export function bindSceneCanvasPointer({
             return;
         }
         if (
+            event.target !== canvas ||
+            pointers.size > 0 ||
             event.button !== 0 ||
             controls.axis ||
             isDragging() ||
-            start.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > 4 ||
+            start.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > tapSlop(event) ||
             latest.current.disabled
         )
             return;
         const id = hitObject(event);
         latest.current.onSelect(id ? [id] : [], 'replace');
     };
-    const pointerCancel = () => {
+    const cancelAll = () => {
+        pointers.clear();
         finishAudioPress();
         finishAnnotationDrag(true);
         hidePlacementMarker();
@@ -573,30 +679,55 @@ export function bindSceneCanvasPointer({
         finishTransform(true);
         restoreNavigation();
     };
+    const onPointerCancel = (event: PointerEvent) => {
+        pointers.delete(event.pointerId);
+        if (audioPress?.pointerId === event.pointerId) finishAudioPress();
+        if (annotationDrag?.pointerId === event.pointerId) finishAnnotationDrag(true);
+        if (selecting?.id === event.pointerId) clearMarquee();
+        if (gizmoPointer === event.pointerId) {
+            gizmoPointer = null;
+            finishTransform(true);
+        }
+        if (cameraPointer === event.pointerId || zoomDrag?.id === event.pointerId) {
+            hidePlacementMarker();
+            restoreNavigation();
+        }
+    };
     const lostCapture = (event: PointerEvent) => {
-        if (selecting) clearMarquee();
+        if (selecting?.id === event.pointerId) clearMarquee();
         // TransformControls releases capture just before its normal mouseUp handler.
         // Wait for that handler; unexpected capture loss cancels the gesture instead.
         queueMicrotask(() => {
             if (isDisposed() || canvas.hasPointerCapture(event.pointerId)) return;
             if (audioPress?.pointerId === event.pointerId) finishAudioPress();
             if (annotationDrag?.pointerId === event.pointerId) finishAnnotationDrag(true);
-            else if (isDragging()) finishTransform(true);
+            else if (gizmoPointer === event.pointerId || isDragging()) {
+                gizmoPointer = null;
+                finishTransform(true);
+            }
             if (cameraPointer === event.pointerId || zoomDrag?.id === event.pointerId)
                 restoreNavigation();
         });
     };
+    const contextMenu = (event: MouseEvent) => {
+        event.preventDefault();
+    };
     const blur = () => {
         spaceHeld = false;
         resetShift();
-        pointerCancel();
+        const activeCamera = cameraPointer;
+        cancelAll();
+        // Let OrbitControls release its native gesture state as well.
+        if (activeCamera !== null)
+            canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: activeCamera }));
     };
     canvas.addEventListener('pointerleave', hidePlacementMarker);
+    canvas.addEventListener('contextmenu', contextMenu);
     window.addEventListener('blur', blur);
     canvas.addEventListener('pointerdown', pointerDown, true);
     canvas.addEventListener('pointermove', pointerMove, true);
-    canvas.addEventListener('pointerup', pointerUp, true);
-    canvas.addEventListener('pointercancel', pointerCancel);
+    window.addEventListener('pointerup', pointerUp, true);
+    window.addEventListener('pointercancel', onPointerCancel, true);
     canvas.addEventListener('lostpointercapture', lostCapture);
 
     function pan(active: boolean) {
@@ -615,16 +746,18 @@ export function bindSceneCanvasPointer({
         finishAnnotationDrag,
         hasMovedAnnotation: () => Boolean(annotationDrag?.moved),
         clearMarquee,
-        pointerCancel,
+        pointerCancel: cancelAll,
         pan,
         removePointerListeners() {
             canvas.removeEventListener('pointerdown', pointerDown, true);
             canvas.removeEventListener('pointermove', pointerMove, true);
-            canvas.removeEventListener('pointerup', pointerUp, true);
-            canvas.removeEventListener('pointercancel', pointerCancel);
+            window.removeEventListener('pointerup', pointerUp, true);
+            window.removeEventListener('pointercancel', onPointerCancel, true);
             canvas.removeEventListener('lostpointercapture', lostCapture);
+            canvas.removeEventListener('contextmenu', contextMenu);
             window.removeEventListener('blur', blur);
             canvas.removeEventListener('pointerleave', hidePlacementMarker);
+            pointers.clear();
         },
     };
 }

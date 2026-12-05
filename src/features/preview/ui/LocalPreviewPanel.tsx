@@ -5,6 +5,7 @@ import type { BookDetail, Page } from '@/shared/contracts/dto.schema';
 import type { Scene } from '@/shared/contracts/scene.schema';
 import { cn } from '@/shared/lib/cn';
 import { buildScene, type PageRuntime } from '@/shared/scene-runtime/buildScene';
+import { MediaElementPool } from '@/shared/scene-runtime/MediaElementPool';
 import { WorkflowState } from '@/shared/scene-runtime/WorkflowState';
 import { Alert } from '@/shared/ui/Alert';
 import { Boki } from '@/shared/ui/Boki';
@@ -58,12 +59,15 @@ export function LocalPreviewPanel(props: {
     onRepair?: (repair: PreviewRepair, pageId: string) => void;
 }) {
     const [rendererCache] = useState(() => new PreviewRendererCache());
+    const [mediaPool] = useState(() => new MediaElementPool());
     useEffect(() => () => rendererCache.dispose(), [rendererCache]);
+    useEffect(() => () => mediaPool.dispose(), [mediaPool]);
     return props.active ? (
         <ActivePreview
             key={`${props.page.id}:${JSON.stringify(props.book.workflowVariables || [])}`}
             {...props}
             rendererCache={rendererCache}
+            mediaPool={mediaPool}
         />
     ) : null;
 }
@@ -74,6 +78,7 @@ function ActivePreview({
     unsaved,
     initialView,
     rendererCache,
+    mediaPool,
     onRepair,
 }: {
     page: Page;
@@ -82,6 +87,7 @@ function ActivePreview({
     unsaved: boolean;
     initialView?: PreviewView;
     rendererCache: PreviewRendererCache;
+    mediaPool: MediaElementPool;
     onRepair?: (repair: PreviewRepair, pageId: string) => void;
 }) {
     const bookDraft = useOptionalBookDraft();
@@ -168,53 +174,61 @@ function ActivePreview({
                     rendererCache.acquire(),
                 );
                 stage.current = currentStage;
-                currentRuntime = await buildScene(payload.page, payload.assets, controller.signal, {
-                    notice: (message) => {
-                        if (!controller.signal.aborted)
-                            toast.warning(message, { id: 'local-preview-media' });
+                currentRuntime = await buildScene(
+                    payload.page,
+                    payload.assets,
+                    controller.signal,
+                    {
+                        notice: (message) => {
+                            if (!controller.signal.aborted)
+                                toast.warning(message, { id: 'local-preview-media' });
+                        },
+                        log: () => {},
+                        state: progress.current,
+                        tap: () => {
+                            automaticHops.current = 0;
+                        },
+                        navigate: (navigation) =>
+                            queueMicrotask(() => {
+                                if (controller.signal.aborted) return;
+                                if (++automaticHops.current > 8) {
+                                    toast.error(
+                                        'Luồng đang chuyển trang liên tục. Kiểm tra sự kiện vào trang.',
+                                    );
+                                    return;
+                                }
+                                if (navigation.target === 'end') {
+                                    currentRuntime?.runner.cancelAll();
+                                    currentRuntime?.stopMedia();
+                                    autoStart.current = false;
+                                    setState('ready');
+                                    toast.success(
+                                        navigation.message || 'Đã hoàn thành trải nghiệm.',
+                                    );
+                                    return;
+                                }
+                                const index = pages.findIndex((item) => item.id === previewPageId);
+                                const next =
+                                    navigation.target === 'next'
+                                        ? pages[index + 1]
+                                        : navigation.target === 'previous'
+                                          ? pages[index - 1]
+                                          : pages.find((item) => item.id === navigation.pageId);
+                                if (!next || next.id === previewPageId) {
+                                    toast.info('Không có trang tiếp theo ở hướng này.');
+                                    return;
+                                }
+                                autoStart.current = true;
+                                view.current = undefined;
+                                setPreviewPageId(next.id);
+                            }),
+                        link: (url) => {
+                            if (!controller.signal.aborted && /^https?:\/\//i.test(url))
+                                window.open(url, '_blank', 'noopener,noreferrer');
+                        },
                     },
-                    log: () => {},
-                    state: progress.current,
-                    tap: () => {
-                        automaticHops.current = 0;
-                    },
-                    navigate: (navigation) =>
-                        queueMicrotask(() => {
-                            if (controller.signal.aborted) return;
-                            if (++automaticHops.current > 8) {
-                                toast.error(
-                                    'Luồng đang chuyển trang liên tục. Kiểm tra sự kiện vào trang.',
-                                );
-                                return;
-                            }
-                            if (navigation.target === 'end') {
-                                currentRuntime?.runner.cancelAll();
-                                currentRuntime?.stopMedia();
-                                autoStart.current = false;
-                                setState('ready');
-                                toast.success(navigation.message || 'Đã hoàn thành trải nghiệm.');
-                                return;
-                            }
-                            const index = pages.findIndex((item) => item.id === previewPageId);
-                            const next =
-                                navigation.target === 'next'
-                                    ? pages[index + 1]
-                                    : navigation.target === 'previous'
-                                      ? pages[index - 1]
-                                      : pages.find((item) => item.id === navigation.pageId);
-                            if (!next || next.id === previewPageId) {
-                                toast.info('Không có trang tiếp theo ở hướng này.');
-                                return;
-                            }
-                            autoStart.current = true;
-                            view.current = undefined;
-                            setPreviewPageId(next.id);
-                        }),
-                    link: (url) => {
-                        if (!controller.signal.aborted && /^https?:\/\//i.test(url))
-                            window.open(url, '_blank', 'noopener,noreferrer');
-                    },
-                });
+                    { mediaPool },
+                );
                 if (controller.signal.aborted) {
                     currentRuntime.dispose();
                     return;
@@ -253,10 +267,23 @@ function ActivePreview({
             element.removeEventListener('preview-error', contextError);
             toast.dismiss('local-preview-media');
         };
-    }, [page, book, scene, revision, previewPageId, initialView, rendererCache, bookDraft, pages]);
+    }, [
+        page,
+        book,
+        scene,
+        revision,
+        previewPageId,
+        initialView,
+        rendererCache,
+        mediaPool,
+        bookDraft,
+        pages,
+    ]);
     const start = () => {
         if (state !== 'ready') return;
         autoStart.current = true;
+        mediaPool.primeAudio(['narration', 'bgm', 'preview-audio-1', 'preview-audio-2']);
+        mediaPool.primeVideo(['preview-video-1']);
         runtime.current?.retryMedia();
         stage.current?.start();
         setState('playing');
@@ -315,7 +342,7 @@ function ActivePreview({
                         ref={host}
                         inert={state !== 'playing'}
                         className={cn(
-                            'absolute inset-0 transition-opacity duration-150 motion-reduce:transition-none',
+                            'absolute inset-0 transition-opacity duration-150 [--model-controls-bottom:6.5rem] motion-reduce:transition-none',
                             state === 'loading' ? 'opacity-0' : 'opacity-100',
                         )}
                     />
@@ -349,6 +376,7 @@ function ActivePreview({
                                 muted.current = !muted.current;
                                 setIsMuted(muted.current);
                                 runtime.current?.mute(muted.current);
+                                if (!muted.current) runtime.current?.retryMedia();
                             }}
                         >
                             {isMuted ? <VolumeX /> : <Volume2 />}

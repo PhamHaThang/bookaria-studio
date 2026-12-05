@@ -726,11 +726,18 @@ export function InteractionWorkflowEditor({
                 }}
                 onEdgeClick={(_, edge) => onSelectEdge(edge.id)}
                 onPaneClick={() => {
-                    setAddMenu(null);
+                    if (addMenu) {
+                        setAddMenu(null);
+                        return;
+                    }
                     onDeselect();
                 }}
                 onMoveStart={() => setAddMenu(null)}
-                onNodeDragStart={onMoveStart}
+                onNodeDragStart={(_, node) => {
+                    onSelect(node.id);
+                    onSelectEdge(null);
+                    onMoveStart();
+                }}
                 onNodeDragStop={onMoveEnd}
                 onNodesChange={(changes) => {
                     const dimensionChanges = changes.filter(

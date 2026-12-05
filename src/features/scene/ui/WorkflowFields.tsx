@@ -253,8 +253,6 @@ export function WorkflowTriggerFields({
     configuredInGraph?: boolean;
     onChange: (trigger: Trigger) => void;
 }) {
-    if (configuredInGraph && trigger.type === 'onTap') return null;
-
     const description = triggerDescriptions[trigger.type];
     const choose = (type: string) => {
         if (type === 'onTap' || type === 'onAnimationEnd')
@@ -298,7 +296,7 @@ export function WorkflowTriggerFields({
                     </p>
                 </>
             )}
-            {'objectId' in trigger && (!configuredInGraph || trigger.type === 'onAnimationEnd') && (
+            {'objectId' in trigger && (
                 <Row
                     label={
                         trigger.type === 'onTap'
@@ -428,6 +426,10 @@ export function WorkflowActionFields({
         value: object.id,
         label: objectName(object),
     }));
+    const tapObjectOptions = targetObjects(scene.objects, 'onTap').map((object) => ({
+        value: object.id,
+        label: objectName(object),
+    }));
     if (action.type === 'condition' || action.type === 'waitUntil') {
         const test = action.test;
         const patch = (next: WorkflowCondition) => onChange({ ...action, test: next });
@@ -449,7 +451,13 @@ export function WorkflowActionFields({
                                               result: 'correct',
                                           }
                                         : type === 'interactionCount'
-                                          ? { type, objectId: scene.objects[0]?.id || '', min: 1 }
+                                          ? {
+                                                type,
+                                                objectId:
+                                                    targetObjects(scene.objects, 'onTap')[0]?.id ||
+                                                    '',
+                                                min: 1,
+                                            }
                                           : type === 'visible'
                                             ? {
                                                   type,
@@ -530,7 +538,12 @@ export function WorkflowActionFields({
                             aria-label="Đối tượng cần kiểm tra"
                             value={test.objectId}
                             disabled={disabled}
-                            options={[{ value: '', label: 'Chọn đối tượng' }, ...objectOptions]}
+                            options={[
+                                { value: '', label: 'Chọn đối tượng' },
+                                ...(test.type === 'interactionCount'
+                                    ? tapObjectOptions
+                                    : objectOptions),
+                            ]}
                             onValueChange={(objectId) => patch({ ...test, objectId })}
                         />
                     </Row>

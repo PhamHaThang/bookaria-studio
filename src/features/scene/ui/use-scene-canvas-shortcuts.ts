@@ -49,7 +49,14 @@ export function useSceneCanvasShortcuts(
             if (document.getElementById('scene-heading')?.closest('[hidden]')) return;
             const value = event.key.toLowerCase();
             if (value === 'shift') api.current?.shift(true);
-            if (event.code === 'Space' && event.target === host.current?.querySelector('canvas')) {
+            if (
+                event.code === 'Space' &&
+                (event.target === host.current?.querySelector('canvas') ||
+                    (!(event.target as HTMLElement)?.closest(
+                        'button,a,[role="button"],[role="menuitem"]',
+                    ) &&
+                        host.current?.matches(':hover')))
+            ) {
                 event.preventDefault();
                 api.current?.pan(true);
                 return;

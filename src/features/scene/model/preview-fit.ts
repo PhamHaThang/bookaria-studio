@@ -141,12 +141,15 @@ export function fitPreviewCamera(
         throw new Error('Kích thước khung xem hoặc mô hình không hợp lệ.');
     const axis = direction.clone().normalize();
     if (!axis.lengthSq()) axis.set(1, 0.65, 1).normalize();
-    // OrbitControls caches Y-up at construction; keep that basis near the poles.
-    if (Math.abs(axis.y) > 0.999) {
-        axis.z = 0.045;
-        axis.normalize();
+    // Preserve the camera's configured up axis (Z-up in SceneCanvas, Y-up in standalone previews).
+    const upHint =
+        camera.up.lengthSq() > 1e-6 ? camera.up.clone().normalize() : new Vector3(0, 1, 0);
+    // Keep a stable basis near the poles of the camera's up axis.
+    if (Math.abs(axis.dot(upHint)) > 0.999) {
+        const tangent = Math.abs(upHint.y) < 0.99 ? new Vector3(0, -1, 0) : new Vector3(0, 0, 1);
+        tangent.addScaledVector(upHint, -tangent.dot(upHint)).normalize();
+        axis.addScaledVector(tangent, 0.045).normalize();
     }
-    const upHint = new Vector3(0, 1, 0);
     const right = new Vector3().crossVectors(upHint, axis).normalize(),
         up = new Vector3().crossVectors(axis, right).normalize();
     const tanY = Math.tan(MathUtils.degToRad(camera.fov / 2)) / camera.zoom,

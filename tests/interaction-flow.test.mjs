@@ -370,3 +370,36 @@ test('editable scene uses current graph questions even while invalid and preserv
     );
     assert.equal(sceneWithInteractionDraft(scene), scene);
 });
+
+test('insertFlowStep wires a condition node continuation to its true port instead of invalid next', () => {
+    const graph = {
+        nodes: [
+            { id: 'start', position: { x: 0, y: 0 } },
+            { id: 'step-1', position: { x: 200, y: 0 }, action: { type: 'wait', ms: 100 } },
+            { id: 'step-2', position: { x: 400, y: 0 }, action: { type: 'wait', ms: 200 } },
+        ],
+        edges: [flowLink('start', 'step-1'), flowLink('step-1', 'step-2')],
+    };
+    const next = insertFlowStep(
+        graph,
+        {
+            id: 'cond-1',
+            position: { x: 300, y: 0 },
+            action: {
+                type: 'condition',
+                test: { type: 'variable', key: 'score', operator: 'gte', value: 1 },
+                delayMsSchema: 0,
+            },
+        },
+        'step-1',
+    );
+    const outgoing = next.edges.filter((edge) => edge.source === 'cond-1');
+    assert.equal(outgoing.length, 1);
+    assert.equal(outgoing[0].port, 'true');
+    assert.equal(outgoing[0].target, 'step-2');
+    const checked = { nodes: next.nodes, edges: [] };
+    for (const edge of next.edges) {
+        assert.equal(connectionProblem(checked, edge.source, edge.target, edge.port), null);
+        checked.edges.push(edge);
+    }
+});

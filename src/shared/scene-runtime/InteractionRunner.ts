@@ -48,12 +48,16 @@ export type InteractionStepEvent = {
     nodeId?: string;
     branch?: 'true' | 'false';
     state: 'waiting' | 'running' | 'done' | 'error' | 'cancelled';
+    superseded?: boolean;
     message?: string;
 };
 export class InteractionRunner {
     /** Optional authoring observer; no effect on execution or public reader behavior. */
     onStep?: (event: InteractionStepEvent) => void;
-    private active = new Map<string, { controller: AbortController; task: Promise<void> }>();
+    private active = new Map<
+        string,
+        { controller: AbortController; task: Promise<void>; superseded: boolean }
+    >();
     private disposed = false;
     private conditionSubscription?: () => void;
     private conditionValues = new Map<string, boolean>();
@@ -200,8 +204,12 @@ export class InteractionRunner {
         if (this.disposed || !rule?.enabled) return Promise.resolve();
         const previous = this.active.get(id);
         if (previous && rule.onRetrigger === 'ignore') return previous.task;
-        previous?.controller.abort();
+        if (previous) {
+            previous.superseded = true;
+            previous.controller.abort();
+        }
         const controller = new AbortController();
+        const entry = { controller, task: Promise.resolve(), superseded: false };
         let index = 0;
         // Defer to a microtask so registration happens before a synchronous chain can finish.
         const task = Promise.resolve()
@@ -320,6 +328,7 @@ export class InteractionRunner {
                     ruleId: id,
                     index,
                     state: cancelled ? 'cancelled' : 'error',
+                    superseded: cancelled && entry.superseded ? true : undefined,
                     message: error instanceof Error ? error.message : undefined,
                 });
                 if (!cancelled)
@@ -330,7 +339,8 @@ export class InteractionRunner {
             .finally(() => {
                 if (this.active.get(id)?.controller === controller) this.active.delete(id);
             });
-        this.active.set(id, { controller, task });
+        entry.task = task;
+        this.active.set(id, entry);
         return task;
     }
     cancelAll() {

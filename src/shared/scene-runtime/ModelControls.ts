@@ -314,7 +314,7 @@ export class ModelControls {
         pad.setAttribute('role', 'group');
         pad.setAttribute('aria-label', 'Joystick di chuyển mô hình');
         pad.className =
-            'absolute bottom-[var(--reader-bottom-inset,max(12px,env(safe-area-inset-bottom)))] left-1/2 -translate-x-1/2 z-10 hidden size-24 touch-none select-none place-items-center rounded-full border border-border bg-hover pointer-coarse:grid';
+            'absolute bottom-[var(--model-controls-bottom,var(--reader-bottom-inset,max(12px,env(safe-area-inset-bottom))))] left-1/2 -translate-x-1/2 z-[4] hidden size-24 touch-none select-none place-items-center rounded-full border border-border bg-hover pointer-coarse:grid';
         const knob = document.createElement('span');
         knob.className = 'pointer-events-none block size-9 rounded-full bg-primary';
         pad.append(knob);
@@ -323,7 +323,9 @@ export class ModelControls {
             event.preventDefault();
             event.stopPropagation();
             this.pointer = event.pointerId;
-            pad.setPointerCapture(event.pointerId);
+            try {
+                pad.setPointerCapture(event.pointerId);
+            } catch {}
             this.movePointer(event);
         };
         pad.onpointermove = this.movePointer;

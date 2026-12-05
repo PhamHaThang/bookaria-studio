@@ -239,6 +239,7 @@ export function bindSceneCanvasTransforms({
         setDragging(false);
         setTransforming(false);
         controls.dragging = false;
+        controls.axis = null;
         transformDrag = null;
         latest.current.onEnd();
         orbit.enabled = true;
@@ -246,7 +247,6 @@ export function bindSceneCanvasTransforms({
             const id = depthDrag.id;
             depthDrag = null;
             controls.enabled = true;
-            controls.axis = null;
             if (id !== undefined && depthButton?.hasPointerCapture(id))
                 depthButton.releasePointerCapture(id);
         }

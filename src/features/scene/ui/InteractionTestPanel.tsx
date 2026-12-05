@@ -27,6 +27,7 @@ import {
     previewFailure,
 } from '../../preview/model/preview-problem';
 import { memoryName, memoryValue } from '../model/memory-variables';
+import { useInteractionPopoverDismiss } from './useInteractionPopoverDismiss';
 
 const simulatedEvents = [
     { type: 'onMarkerFound', label: 'Nhận diện AR' },
@@ -60,7 +61,11 @@ export function InteractionTestPanel({
 )) {
     const host = useRef<HTMLDivElement>(null);
     const controls = useRef<HTMLDivElement>(null);
+    const detailsContent = useRef<HTMLDivElement>(null);
     const [detailsOpen, setDetailsOpen] = useState(false);
+    useInteractionPopoverDismiss(detailsOpen, controls, detailsContent, () =>
+        setDetailsOpen(false),
+    );
     const heading = useRef<HTMLHeadingElement>(null);
     const stage = useRef<LocalPreviewStage | null>(null);
     const runtime = useRef<PageRuntime | null>(null);
@@ -78,6 +83,12 @@ export function InteractionTestPanel({
     const [tapTarget, setTapTarget] = useState(
         scene.objects.find((object) => object.type !== 'audio')?.id || '',
     );
+    useEffect(() => {
+        const tappable = scene.objects.filter((object) => object.type !== 'audio');
+        setTapTarget((current) =>
+            tappable.some((object) => object.id === current) ? current : tappable[0]?.id || '',
+        );
+    }, [scene.objects]);
     const callback = useRef(onStep);
     callback.current = onStep;
     const memoryCallback = useRef(onMemoryChange);
@@ -163,7 +174,7 @@ export function InteractionTestPanel({
                             setMemory(values);
                             memoryCallback.current?.(values);
                             if (event.state === 'error') setState('error');
-                            if (event.state === 'cancelled') {
+                            if (event.state === 'cancelled' && !event.superseded) {
                                 setState('ready');
                                 setMessage('Đã dừng bước đang chạy. Bạn có thể chạy lại.');
                             }
@@ -208,9 +219,10 @@ export function InteractionTestPanel({
         const current = runtime.current;
         setState('running');
         setMessage('');
-        setMemory({});
         setLink(null);
-        await current.runner.run(rule.id);
+        current.retryMedia();
+        if (rule.trigger.type === 'onTap') await current.runner.fire(rule.trigger);
+        else await current.runner.run(rule.id);
         if (runtime.current === current)
             setState((previous) =>
                 previous === 'error' || previous === 'ready' ? previous : 'done',
@@ -302,7 +314,7 @@ export function InteractionTestPanel({
             <div className={cn('relative flex-1', embedded ? 'min-h-0' : 'min-h-40')}>
                 <div
                     ref={host}
-                    inert={pagePhase !== 'active'}
+                    inert={pagePhase !== 'active' || state === 'error'}
                     className="absolute inset-0 [--editor-ground:var(--bg-surface-subtle)]"
                 />
                 {state === 'loading' && (
@@ -344,7 +356,20 @@ export function InteractionTestPanel({
                             variant="outline"
                             disabled={!tapTarget || !canInteract}
                             onClick={() => {
-                                runtime.current?.tap(tapTarget);
+                                const current = runtime.current;
+                                if (!current) return;
+                                const targetNode = current.group.children.find(
+                                    (child) => child.userData.objectId === tapTarget,
+                                );
+                                if (targetNode && !targetNode.visible) {
+                                    const name =
+                                        scene.objects.find((item) => item.id === tapTarget)?.name ||
+                                        'Đối tượng';
+                                    setMessage(`“${name}” đang ẩn — cần hiện trước khi chạm.`);
+                                    return;
+                                }
+                                current.retryMedia(tapTarget);
+                                current.tap(tapTarget);
                             }}
                         >
                             Chạm thử
@@ -451,6 +476,7 @@ export function InteractionTestPanel({
                                 </Button>
                             </PopoverTrigger>
                             <PopoverContent
+                                ref={detailsContent}
                                 aria-label="Chi tiết chạy thử"
                                 side="top"
                                 align="end"

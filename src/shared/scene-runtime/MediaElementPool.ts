@@ -29,14 +29,26 @@ export class MediaElementPool {
 
     /** Must run directly in the click handler, before awaiting camera permission or assets. */
     primeAudio(slots: Iterable<string>) {
+        this.primeKind('audio', slots);
+    }
+
+    /** Prime video elements in the user gesture so unmuted autoplay videos work on mobile. */
+    primeVideo(slots: Iterable<string>) {
+        this.primeKind('video', slots);
+    }
+
+    private primeKind(kind: Entry['kind'], slots: Iterable<string>) {
         for (const slot of slots) {
             const entry =
-                this.entries.find((item) => item.kind === 'audio' && item.slot === slot) ??
-                this.create('audio', slot);
+                this.entries.find((item) => item.kind === kind && item.slot === slot) ??
+                this.create(kind, slot);
             if (entry.leased || entry.primed || entry.priming) continue;
             const token = Symbol();
             entry.priming = token;
             const element = entry.element;
+            if (kind === 'video' && 'playsInline' in element) {
+                (element as HTMLVideoElement).playsInline = true;
+            }
             element.src = silence;
             element.muted = false;
             element.volume = 1;

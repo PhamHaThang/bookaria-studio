@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AssetRef } from '@/shared/contracts/asset.schema';
 import type { Scene } from '@/shared/contracts/scene.schema';
 import { Button } from '@/shared/ui/primitives/button';
@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/
 import type { InteractionFlow } from '../model/interaction-flow';
 import { actionTitle, type PaletteId } from '../model/interaction-palette';
 import { ActionPalette } from './InteractionAddMenu';
+import { useInteractionPopoverDismiss } from './useInteractionPopoverDismiss';
 
 const ports = [
     { id: 'true', label: 'Đúng', color: 'text-success-foreground' },
@@ -30,10 +31,16 @@ export function InteractionConditionBranches({
     onAdd: (id: PaletteId, port: BranchPort) => void;
 }) {
     const [open, setOpen] = useState<BranchPort | null>(null);
+    const listRef = useRef<HTMLUListElement>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
+    useInteractionPopoverDismiss(open !== null, listRef, contentRef, () => setOpen(null));
     return (
         <div className="flex flex-col gap-2">
             <h3 className="m-0 font-medium text-sm">Nhánh kết quả</h3>
-            <ul className="m-0 list-none divide-y divide-border rounded-md border border-border p-0">
+            <ul
+                ref={listRef}
+                className="m-0 list-none divide-y divide-border rounded-md border border-border p-0"
+            >
                 {ports.map(({ id, label, color }) => {
                     const edge = graph.edges.find(
                         (item) => item.source === stepId && item.port === id,
@@ -66,6 +73,7 @@ export function InteractionConditionBranches({
                                         </Button>
                                     </PopoverTrigger>
                                     <PopoverContent
+                                        ref={contentRef}
                                         align="end"
                                         className="max-h-[min(420px,75dvh)]"
                                         aria-label={`Thêm bước nhánh ${label}`}

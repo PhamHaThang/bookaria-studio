@@ -206,7 +206,15 @@ export function insertFlowStep(
         edges: [
             ...graph.edges.filter((edge) => edge !== next),
             flowLink(afterId, node.id, port),
-            ...(next && node.action.type !== 'navigate' ? [flowLink(node.id, next.target)] : []),
+            ...(next && node.action.type !== 'navigate'
+                ? [
+                      flowLink(
+                          node.id,
+                          next.target,
+                          node.action.type === 'condition' ? 'true' : 'next',
+                      ),
+                  ]
+                : []),
         ],
     };
 }

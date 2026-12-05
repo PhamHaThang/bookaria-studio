@@ -46,6 +46,7 @@ export class LocalPreviewStage {
         tap: boolean;
     } | null = null;
     private spaceHeld = false;
+    private pointers = new Set<number>();
     private zoomDrag: { id: number; y: number; start: DollyStart } | null = null;
     private initial: PreviewView | undefined;
     private aspect = 1.4;
@@ -79,9 +80,10 @@ export class LocalPreviewStage {
         this.scene.add(this.lighting.group);
         canvas.addEventListener('pointerdown', this.pointerDown, true);
         canvas.addEventListener('pointermove', this.pointerMove, true);
-        canvas.addEventListener('pointerup', this.pointerUp, true);
-        canvas.addEventListener('pointercancel', this.pointerCancel);
+        window.addEventListener('pointerup', this.pointerUp, true);
+        window.addEventListener('pointercancel', this.pointerCancel, true);
         canvas.addEventListener('lostpointercapture', this.lostCapture);
+        canvas.addEventListener('contextmenu', this.contextMenu);
         window.addEventListener('keydown', this.keyDown);
         window.addEventListener('keyup', this.keyUp);
         window.addEventListener('blur', this.blur);
@@ -126,6 +128,27 @@ export class LocalPreviewStage {
         this.zoomDrag = null;
         this.renderer.domElement.style.cursor = this.spaceHeld ? 'all-scroll' : '';
     }
+    private contextMenu = (event: MouseEvent) => {
+        event.preventDefault();
+    };
+    private blocked() {
+        for (const overlay of document.querySelectorAll(
+            'dialog[open], [role=dialog], [role=alertdialog], [role=menu]',
+        )) {
+            if (!overlay.contains(this.renderer.domElement)) return true;
+        }
+        return false;
+    }
+    private tapSlop(event: PointerEvent) {
+        return event.pointerType === 'touch' ? 12 : 4;
+    }
+    private capturePointer(pointerId: number) {
+        try {
+            this.renderer.domElement.setPointerCapture(pointerId);
+        } catch {
+            // Synthetic or already-released pointers cannot be captured.
+        }
+    }
     private keyDown = (event: KeyboardEvent) => {
         if (
             event.defaultPrevented ||
@@ -134,7 +157,7 @@ export class LocalPreviewStage {
             event.ctrlKey ||
             event.metaKey ||
             event.altKey ||
-            document.querySelector('[role=dialog], [role=alertdialog], [role=menu]')
+            this.blocked()
         )
             return;
         event.preventDefault();
@@ -149,6 +172,7 @@ export class LocalPreviewStage {
     private blur = () => {
         this.spaceHeld = false;
         const pointer = this.down;
+        this.pointers.clear();
         // Let OrbitControls release its native gesture state as well.
         if (pointer)
             this.renderer.domElement.dispatchEvent(
@@ -169,8 +193,10 @@ export class LocalPreviewStage {
         });
     };
     private pointerDown = (event: PointerEvent) => {
-        if (this.down) {
-            this.down.tap = false;
+        if (!this.down && this.blocked()) return;
+        this.pointers.add(event.pointerId);
+        if (this.down || this.pointers.size > 1) {
+            if (this.down) this.down.tap = false;
             return;
         }
         const canvas = this.renderer.domElement;
@@ -187,6 +213,10 @@ export class LocalPreviewStage {
         };
         if (event.button === 1) {
             const rect = canvas.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) {
+                this.down = null;
+                return;
+            }
             this.zoomDrag = {
                 id: event.pointerId,
                 y: event.clientY,
@@ -201,7 +231,7 @@ export class LocalPreviewStage {
             };
             this.controls.enabled = false;
             canvas.style.cursor = 'ns-resize';
-            canvas.setPointerCapture(event.pointerId);
+            this.capturePointer(event.pointerId);
             event.preventDefault();
             event.stopImmediatePropagation();
             return;
@@ -214,7 +244,8 @@ export class LocalPreviewStage {
     private pointerMove = (event: PointerEvent) => {
         if (
             this.down?.id === event.pointerId &&
-            Math.hypot(event.clientX - this.down.x, event.clientY - this.down.y) > 4
+            Math.hypot(event.clientX - this.down.x, event.clientY - this.down.y) >
+                this.tapSlop(event)
         )
             this.down.moved = true;
         if (this.zoomDrag?.id !== event.pointerId) return;
@@ -231,14 +262,17 @@ export class LocalPreviewStage {
         event.preventDefault();
         event.stopImmediatePropagation();
     };
-    private pointerCancel = () => {
+    private pointerCancel = (event: PointerEvent) => {
+        this.pointers.delete(event.pointerId);
         const pointer = this.down;
+        if (!pointer || pointer.id !== event.pointerId) return;
         this.down = null;
         this.restoreNavigation();
-        if (pointer && this.renderer.domElement.hasPointerCapture(pointer.id))
+        if (this.renderer.domElement.hasPointerCapture(pointer.id))
             this.renderer.domElement.releasePointerCapture(pointer.id);
     };
     private pointerUp = (event: PointerEvent) => {
+        this.pointers.delete(event.pointerId);
         const down = this.down;
         if (!down || down.id !== event.pointerId) return;
         const zooming = this.zoomDrag?.id === event.pointerId;
@@ -255,6 +289,9 @@ export class LocalPreviewStage {
             !this.active ||
             !this.interactive ||
             !this.runtime ||
+            event.button !== 0 ||
+            this.pointers.size > 0 ||
+            this.blocked() ||
             !down.tap ||
             down.moved ||
             this.spaceHeld ||
@@ -262,11 +299,13 @@ export class LocalPreviewStage {
             event.ctrlKey ||
             event.metaKey ||
             event.altKey ||
-            Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4
+            Math.hypot(event.clientX - down.x, event.clientY - down.y) > this.tapSlop(event)
         )
             return;
         const box = this.renderer.domElement.getBoundingClientRect();
         if (
+            box.width <= 0 ||
+            box.height <= 0 ||
             event.clientX < box.left ||
             event.clientX > box.right ||
             event.clientY < box.top ||
@@ -278,22 +317,12 @@ export class LocalPreviewStage {
             (-(event.clientY - box.top) / box.height) * 2 + 1,
         );
         const ray = new THREE.Raycaster();
+        ray.params.Line.threshold = 0.03;
+        ray.params.Points.threshold = 0.03;
         ray.setFromCamera(pointer, this.camera);
-        for (const hit of ray.intersectObject(this.runtime.group, true)) {
-            let object: THREE.Object3D | null = hit.object,
-                id: string | undefined,
-                visible = true;
-            while (object) {
-                visible &&= object.visible;
-                if (object.userData.objectId) id = object.userData.objectId;
-                object = object.parent;
-            }
-            if (id && visible) {
-                this.runtime.retryMedia();
-                this.runtime.tap(id, hit.uv);
-                break;
-            }
-        }
+        const picked = this.runtime.pickTap(ray.intersectObject(this.runtime.group, true));
+        this.runtime.retryMedia(picked?.id);
+        if (picked) this.runtime.tap(picked.id, picked.hit.uv);
     };
     setRuntime(runtime: PageRuntime | null, page?: ManifestPage) {
         if (this.runtime) this.scene.remove(this.runtime.group);
@@ -365,12 +394,14 @@ export class LocalPreviewStage {
         const canvas = this.renderer.domElement;
         canvas.removeEventListener('pointerdown', this.pointerDown, true);
         canvas.removeEventListener('pointermove', this.pointerMove, true);
-        canvas.removeEventListener('pointerup', this.pointerUp, true);
-        canvas.removeEventListener('pointercancel', this.pointerCancel);
+        window.removeEventListener('pointerup', this.pointerUp, true);
+        window.removeEventListener('pointercancel', this.pointerCancel, true);
         canvas.removeEventListener('lostpointercapture', this.lostCapture);
+        canvas.removeEventListener('contextmenu', this.contextMenu);
         window.removeEventListener('keydown', this.keyDown);
         window.removeEventListener('keyup', this.keyUp);
         window.removeEventListener('blur', this.blur);
+        this.pointers.clear();
         this.down = null;
         this.restoreNavigation();
         this.controls.dispose();

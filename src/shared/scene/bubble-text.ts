@@ -142,12 +142,17 @@ export function createBubbleText(
         draw();
         return current;
     };
+    const isBodyHit = (uv?: Point) => {
+        if (!uv) return true;
+        const x = uv.x * width,
+            y = (1 - uv.y) * height;
+        return x >= margin && x <= width - margin && y >= margin && y <= height - margin;
+    };
     const tap = (uv?: Point) => {
         if (uv) {
             const x = uv.x * width,
                 y = (1 - uv.y) * height;
-            if (x < margin || x > width - margin || y < margin || y > height - margin)
-                return current;
+            if (!isBodyHit(uv)) return current;
             if (pages.length > 1 && Math.abs(y - footerY) <= 22) {
                 if (Math.abs(x - previousX) <= 22) return setPage(current - 1);
                 if (Math.abs(x - nextX) <= 22) return setPage(current + 1);
@@ -158,6 +163,7 @@ export function createBubbleText(
     draw();
     return {
         setPage,
+        isBodyHit,
         setPointerPosition(position: number) {
             pointerPosition = position;
             draw();

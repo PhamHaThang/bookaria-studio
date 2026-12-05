@@ -42,7 +42,11 @@ export function SceneViewGizmo({
                 if (!control?.begin()) return;
                 const target =
                     (event.target as HTMLElement).closest('button') || event.currentTarget;
-                target.setPointerCapture(event.pointerId);
+                try {
+                    target.setPointerCapture(event.pointerId);
+                } catch {
+                    // Synthetic or already-released pointers cannot be captured.
+                }
                 suppressClick.current = false;
                 gesture.current = {
                     id: event.pointerId,
@@ -57,9 +61,11 @@ export function SceneViewGizmo({
             onPointerMove={(event) => {
                 const current = gesture.current;
                 if (!current || current.id !== event.pointerId) return;
+                const slop = event.pointerType === 'touch' ? 12 : 4;
                 if (
                     !current.moved &&
-                    Math.hypot(event.clientX - current.startX, event.clientY - current.startY) <= 4
+                    Math.hypot(event.clientX - current.startX, event.clientY - current.startY) <=
+                        slop
                 )
                     return;
                 current.moved = true;

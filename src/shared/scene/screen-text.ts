@@ -116,4 +116,11 @@ export function drawScreenText(
         const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
         paint(button, luminance > 0.179 ? '#000000' : '#ffffff', 14);
     }
+    return {
+        width,
+        height,
+        buttonRect: button
+            ? { x: padding, y: button.y, width: inner, height: buttonHeight }
+            : undefined,
+    };
 }
