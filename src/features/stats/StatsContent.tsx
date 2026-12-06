@@ -53,6 +53,8 @@ const countAxis = {
     tickFormatter: (value: number) => number.format(value),
 } as const;
 
+const compactDisclosureClass = 'mt-1 [&_button]:py-1.5 [&_button]:text-xs';
+
 export function StatsContent({ stats }: { stats: BookStats }) {
     const days = stats.opensByDay.toSorted((a, b) => a.date.localeCompare(b.date));
     const first = days[0];
@@ -74,19 +76,19 @@ export function StatsContent({ stats }: { stats: BookStats }) {
     const deviceTotal = devices.reduce((total, { count }) => total + count, 0);
 
     return (
-        <div className="@container flex flex-col gap-6">
+        <div className="@container flex flex-col gap-3">
             <dl
                 className="m-0 grid grid-cols-2 gap-3 lg:grid-cols-4"
                 aria-label="Tổng số trong khoảng đã chọn"
             >
                 {metrics.map(({ key, label, icon: Icon }) => (
-                    <Card key={key} asChild size="sm" className="gap-2 p-4">
+                    <Card key={key} asChild size="sm" className="gap-1 px-4 py-2.5">
                         <div>
-                            <dt className="flex items-start gap-2 text-muted-foreground text-sm">
-                                <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                            <dt className="flex items-center gap-2 text-muted-foreground text-xs sm:text-sm">
+                                <Icon className="size-4 shrink-0" aria-hidden="true" />
                                 {label}
                             </dt>
-                            <dd className="m-0 mt-auto font-semibold text-3xl tabular-nums tracking-tight">
+                            <dd className="m-0 mt-auto font-semibold text-2xl tabular-nums tracking-tight">
                                 {number.format(stats.totals[key])}
                             </dd>
                         </div>
@@ -94,11 +96,11 @@ export function StatsContent({ stats }: { stats: BookStats }) {
                 ))}
             </dl>
 
-            <Card asChild className="min-w-0 gap-4">
+            <Card asChild className="min-w-0 gap-2 py-3 [--card-spacing:--spacing(4)]">
                 <section aria-label="Lượt mở theo ngày">
                     <CardHeader className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                         <CardTitle asChild>
-                            <h2 className="m-0">Lượt mở theo ngày</h2>
+                            <h2 className="m-0 text-base">Lượt mở theo ngày</h2>
                         </CardTitle>
                         {first && last && (
                             <p className="m-0 text-muted-foreground text-xs tabular-nums">
@@ -109,9 +111,12 @@ export function StatsContent({ stats }: { stats: BookStats }) {
                     </CardHeader>
                     <CardContent className="min-w-0">
                         {days.some((day) => day.opens > 0) ? (
-                            <BookOpensChart days={days} />
+                            <BookOpensChart
+                                days={days}
+                                className="h-36 [@media(min-height:820px)]:h-44 [@media(min-height:920px)]:h-52"
+                            />
                         ) : (
-                            <Empty className="px-3 py-8">
+                            <Empty className="px-3 py-5">
                                 <EmptyHeader>
                                     <EmptyMedia>
                                         <BarChart3 className="size-6" aria-hidden="true" />
@@ -131,7 +136,10 @@ export function StatsContent({ stats }: { stats: BookStats }) {
                             </Empty>
                         )}
                         {days.length > 0 && (
-                            <Disclosure title="Xem số liệu từng ngày">
+                            <Disclosure
+                                title="Xem số liệu từng ngày"
+                                className={compactDisclosureClass}
+                            >
                                 <Table className={tableClass} aria-label="Lượt mở từng ngày (UTC)">
                                     <TableHeader>
                                         <TableRow>
@@ -160,95 +168,93 @@ export function StatsContent({ stats }: { stats: BookStats }) {
                 </section>
             </Card>
 
-            <div className="grid @min-[900px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4">
-                <Card asChild className="min-w-0 gap-3">
+            <div className="grid @min-[860px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
+                <Card asChild className="min-w-0 gap-2 py-3 [--card-spacing:--spacing(4)]">
                     <section aria-labelledby="stats-pages-heading">
-                        <CardHeader>
+                        <CardHeader className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                             <CardTitle asChild>
-                                <h2 id="stats-pages-heading" className="m-0">
+                                <h2 id="stats-pages-heading" className="m-0 text-base">
                                     Tương tác theo trang
                                 </h2>
                             </CardTitle>
+                            {hasPageEvents && (
+                                <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-muted-foreground text-xs">
+                                    {Object.entries(pageConfig).map(([key, { label, color }]) => (
+                                        <li key={key} className="flex items-center gap-1.5">
+                                            <span
+                                                className="size-2 rounded-full"
+                                                style={{ backgroundColor: color }}
+                                                aria-hidden="true"
+                                            />
+                                            {label}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                         </CardHeader>
                         <CardContent className="min-w-0">
                             {hasPageEvents && (
-                                <>
-                                    <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 px-0 py-1.5 text-muted-foreground text-sm">
-                                        {Object.entries(pageConfig).map(
-                                            ([key, { label, color }]) => (
-                                                <li key={key} className="flex items-center gap-2">
-                                                    <span
-                                                        className="size-2 rounded-full"
-                                                        style={{ backgroundColor: color }}
-                                                        aria-hidden="true"
-                                                    />
-                                                    {label}
-                                                </li>
-                                            ),
-                                        )}
-                                    </ul>
-                                    <section
-                                        className="overflow-x-auto"
-                                        aria-label="Biểu đồ tương tác theo trang"
+                                <section
+                                    className="overflow-x-auto"
+                                    aria-label="Biểu đồ tương tác theo trang"
+                                >
+                                    <ChartContainer
+                                        config={pageConfig}
+                                        className="aspect-auto h-36 w-full overflow-clip [@media(min-height:820px)]:h-44 [@media(min-height:920px)]:h-52"
+                                        style={{ minWidth: pages.length * 52 }}
                                     >
-                                        <ChartContainer
-                                            config={pageConfig}
-                                            className="aspect-auto h-60 w-full overflow-clip"
-                                            style={{ minWidth: pages.length * 52 }}
+                                        <BarChart
+                                            accessibilityLayer
+                                            barGap={4}
+                                            barSize={20}
+                                            data={pages}
+                                            margin={{ top: 8, right: 8, left: 2 }}
                                         >
-                                            <BarChart
-                                                accessibilityLayer
-                                                barGap={4}
-                                                barSize={20}
-                                                data={pages}
-                                                margin={{ top: 8, right: 8, left: 2 }}
-                                            >
-                                                <CartesianGrid
-                                                    vertical={false}
-                                                    stroke="var(--border-default)"
-                                                    strokeDasharray="4 5"
-                                                />
-                                                <XAxis
-                                                    dataKey="label"
-                                                    tick={axisTick}
-                                                    tickMargin={10}
-                                                    tickLine={false}
-                                                    axisLine={false}
-                                                    minTickGap={10}
-                                                />
-                                                <YAxis {...countAxis} />
-                                                <ChartTooltip
-                                                    isAnimationActive={false}
-                                                    content={
-                                                        <ChartTooltipContent
-                                                            className="wrap-anywhere max-w-56"
-                                                            labelFormatter={(label) => {
-                                                                const page = pages.find(
-                                                                    (row) => row.label === label,
-                                                                );
-                                                                return page?.title
-                                                                    ? `${page.label} — ${page.title}`
-                                                                    : label;
-                                                            }}
-                                                        />
-                                                    }
-                                                />
-                                                <Bar
-                                                    dataKey="found"
-                                                    fill="var(--color-found)"
-                                                    radius={[3, 3, 0, 0]}
-                                                    isAnimationActive={false}
-                                                />
-                                                <Bar
-                                                    dataKey="taps"
-                                                    fill="var(--color-taps)"
-                                                    radius={[3, 3, 0, 0]}
-                                                    isAnimationActive={false}
-                                                />
-                                            </BarChart>
-                                        </ChartContainer>
-                                    </section>
-                                </>
+                                            <CartesianGrid
+                                                vertical={false}
+                                                stroke="var(--border-default)"
+                                                strokeDasharray="4 5"
+                                            />
+                                            <XAxis
+                                                dataKey="label"
+                                                tick={axisTick}
+                                                tickMargin={8}
+                                                tickLine={false}
+                                                axisLine={false}
+                                                minTickGap={10}
+                                            />
+                                            <YAxis {...countAxis} />
+                                            <ChartTooltip
+                                                isAnimationActive={false}
+                                                content={
+                                                    <ChartTooltipContent
+                                                        className="wrap-anywhere max-w-56"
+                                                        labelFormatter={(label) => {
+                                                            const page = pages.find(
+                                                                (row) => row.label === label,
+                                                            );
+                                                            return page?.title
+                                                                ? `${page.label} — ${page.title}`
+                                                                : label;
+                                                        }}
+                                                    />
+                                                }
+                                            />
+                                            <Bar
+                                                dataKey="found"
+                                                fill="var(--color-found)"
+                                                radius={[3, 3, 0, 0]}
+                                                isAnimationActive={false}
+                                            />
+                                            <Bar
+                                                dataKey="taps"
+                                                fill="var(--color-taps)"
+                                                radius={[3, 3, 0, 0]}
+                                                isAnimationActive={false}
+                                            />
+                                        </BarChart>
+                                    </ChartContainer>
+                                </section>
                             )}
                             {!hasPageEvents && (
                                 <p className="m-0 py-4 text-muted-foreground text-sm">
@@ -258,7 +264,10 @@ export function StatsContent({ stats }: { stats: BookStats }) {
                                 </p>
                             )}
                             {pages.length > 0 && (
-                                <Disclosure title="Xem số liệu theo trang">
+                                <Disclosure
+                                    title="Xem số liệu theo trang"
+                                    className={compactDisclosureClass}
+                                >
                                     <Table className={tableClass} aria-label="Tương tác theo trang">
                                         <TableHeader>
                                             <TableRow>
@@ -297,11 +306,11 @@ export function StatsContent({ stats }: { stats: BookStats }) {
                         </CardContent>
                     </section>
                 </Card>
-                <Card asChild className="min-w-0 gap-3">
+                <Card asChild className="min-w-0 gap-2 py-3 [--card-spacing:--spacing(4)]">
                     <section aria-labelledby="stats-devices-heading">
                         <CardHeader>
                             <CardTitle asChild>
-                                <h2 id="stats-devices-heading" className="m-0">
+                                <h2 id="stats-devices-heading" className="m-0 text-base">
                                     Thiết bị đọc
                                 </h2>
                             </CardTitle>
@@ -309,10 +318,10 @@ export function StatsContent({ stats }: { stats: BookStats }) {
                         <CardContent className="min-w-0">
                             {deviceTotal > 0 ? (
                                 <>
-                                    <div className="mx-auto flex min-h-[17rem] max-w-xl flex-wrap items-center justify-center gap-x-5 gap-y-3 py-3">
+                                    <div className="mx-auto flex min-h-36 max-w-xl flex-wrap items-center justify-center gap-x-6 gap-y-2 py-1 [@media(min-height:820px)]:min-h-44 [@media(min-height:920px)]:min-h-52">
                                         <ChartContainer
                                             config={deviceConfig}
-                                            className="aspect-square w-36 max-w-full"
+                                            className="aspect-square w-32 max-w-full [@media(min-height:820px)]:w-36"
                                             aria-label="Tỷ lệ phiên đọc theo thiết bị"
                                         >
                                             <PieChart accessibilityLayer>
@@ -336,7 +345,7 @@ export function StatsContent({ stats }: { stats: BookStats }) {
                                                 />
                                             </PieChart>
                                         </ChartContainer>
-                                        <ul className="m-0 grid min-w-36 list-none gap-3 p-0 text-sm">
+                                        <ul className="m-0 grid min-w-36 list-none gap-2.5 p-0 text-sm">
                                             {devices.map(({ type, label, fill, count }) => (
                                                 <li key={type} className="flex items-center gap-2">
                                                     <span
@@ -352,7 +361,10 @@ export function StatsContent({ stats }: { stats: BookStats }) {
                                             ))}
                                         </ul>
                                     </div>
-                                    <Disclosure title="Xem số liệu theo hệ điều hành">
+                                    <Disclosure
+                                        title="Xem số liệu theo hệ điều hành"
+                                        className={compactDisclosureClass}
+                                    >
                                         <Table
                                             className={tableClass}
                                             aria-label="Phiên đọc theo nhóm thiết bị và hệ điều hành"

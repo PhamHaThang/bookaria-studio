@@ -64,7 +64,7 @@ export function BookStatsDialog({
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent
-                className="flex h-[min(840px,calc(100dvh-32px))] max-w-[min(1160px,calc(100vw-32px))] flex-col overflow-hidden p-0"
+                className="flex max-h-[calc(100dvh-24px)] max-w-[min(1380px,calc(100vw-24px))] flex-col overflow-hidden p-0"
                 onOpenAutoFocus={(event) => {
                     event.preventDefault();
                     heading.current?.focus();
@@ -74,27 +74,27 @@ export function BookStatsDialog({
                     if (opener?.isConnected) opener.focus({ preventScroll: true });
                 }}
             >
-                <DialogHeader className="shrink-0 flex-row flex-wrap items-center justify-between gap-x-5 gap-y-3 px-4 pt-5 pr-14 pb-4 sm:px-6 sm:pr-14">
+                <DialogHeader className="shrink-0 flex-row flex-wrap items-center justify-between gap-x-5 gap-y-2 border-border/60 border-b px-4 py-3 pr-14 sm:px-6 sm:pr-14">
                     <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
                         {book ? (
                             <div
                                 className={
                                     book.coverUrl
                                         ? 'flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-border shadow-xs'
-                                        : 'h-16 w-12 shrink-0 overflow-hidden rounded-md border border-border bg-surface'
+                                        : 'h-11 w-8 shrink-0 overflow-hidden rounded-md border border-border bg-surface'
                                 }
                             >
                                 <BookCoverImage
                                     url={book.coverUrl}
                                     className={
                                         book.coverUrl
-                                            ? 'block size-auto max-h-16 max-w-16'
+                                            ? 'block size-auto max-h-11 max-w-11'
                                             : undefined
                                     }
                                 />
                             </div>
                         ) : valid && detail.isPending ? (
-                            <Skeleton className="h-16 w-12 shrink-0" />
+                            <Skeleton className="h-11 w-8 shrink-0" />
                         ) : null}
                         <div className="min-w-0">
                             <DialogTitle
@@ -104,7 +104,7 @@ export function BookStatsDialog({
                             >
                                 {valid ? (book?.title ?? 'Thống kê sách') : 'Không tìm thấy sách'}
                             </DialogTitle>
-                            <DialogDescription className="m-0 mt-1">
+                            <DialogDescription className="m-0 mt-0.5 text-xs">
                                 {book
                                     ? `Thống kê sách — ${book.pageCount} trang`
                                     : 'Chi tiết thống kê'}
@@ -133,7 +133,7 @@ export function BookStatsDialog({
                         </div>
                     )}
                 </DialogHeader>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5 sm:px-6 sm:pb-6">
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sm:py-3.5">
                     {valid && failed && (
                         <div className="flex flex-col items-start gap-4 py-6">
                             <Feedback
