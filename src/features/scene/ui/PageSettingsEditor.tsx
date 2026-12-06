@@ -423,7 +423,7 @@ export function PageSettingsEditor({
             >
                 <fieldset
                     disabled={disabled || busy}
-                    className="m-0 min-h-0 flex-1 overflow-y-auto overscroll-contain border-0 p-4"
+                    className="m-0 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain border-0 py-4 pr-2.5 pl-4 [scrollbar-gutter:stable] [scrollbar-width:thin]"
                 >
                     <FieldGroup className="gap-3">
                         <Field>

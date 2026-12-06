@@ -1770,7 +1770,7 @@ export function InteractionEditor({
                                             <section
                                                 aria-label="Thiết lập mục tiêu và thông số"
                                                 data-motion={selectedAction?.type === 'transformTo'}
-                                                className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 data-[motion=true]:gap-3 data-[motion=true]:overflow-x-hidden data-[motion=true]:p-3"
+                                                className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto overflow-x-hidden overscroll-contain py-4 pr-2.5 pl-4 [scrollbar-gutter:stable] [scrollbar-width:thin] data-[motion=true]:gap-3 data-[motion=true]:py-3 data-[motion=true]:pr-2 data-[motion=true]:pl-3"
                                                 onDragOver={(event) => {
                                                     if (
                                                         !blocked &&

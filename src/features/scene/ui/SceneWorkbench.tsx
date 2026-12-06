@@ -67,6 +67,7 @@ export function SceneWorkbench({
             }}
         >
             <SidebarProvider
+                data-stable-scroll-overlays
                 open={hovered || focused}
                 data-sidebar-expanded={hovered || focused}
                 onOpenChange={(open) => {

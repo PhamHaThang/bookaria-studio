@@ -1125,7 +1125,7 @@ function SceneEditorContent({
                                             id="panel-properties"
                                             hidden={panel !== 'properties'}
                                             aria-labelledby="inspector-heading"
-                                            className="inspector-panel flex min-h-0 flex-1 flex-col overflow-y-auto p-4"
+                                            className="inspector-panel flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain py-4 pr-2.5 pl-4 [scrollbar-gutter:stable] [scrollbar-width:thin]"
                                         >
                                             {selection.length > 1 ? (
                                                 <SelectionEditor
