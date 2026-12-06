@@ -3,17 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/shared/ui/Button';
 import { Button as PlainButton } from '@/shared/ui/primitives/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/popover';
-
-const voiceStyles: Record<string, { description: string; color: string }> = {
-    baotrang: { description: 'Nữ, trưởng thành, rõ ràng, trung tính', color: '#be185d' },
-    giahuy: { description: 'Nam, trẻ, kể chuyện, trầm ấm', color: '#047857' },
-    hamy: { description: 'Nữ, trẻ, hoạt hình, biểu cảm', color: '#b45309' },
-    huuduc: { description: 'Nam, lớn tuổi, trầm, điềm đạm', color: '#9f1239' },
-    kimoanh: { description: 'Nữ, trung niên, ấm áp, truyền cảm', color: '#a21caf' },
-    maichi: { description: 'Nữ, trẻ, nhẹ nhàng, thân thiện', color: '#6d28d9' },
-    quangminh: { description: 'Nam, trẻ, rõ ràng, dứt khoát', color: '#0e7490' },
-    tiendat: { description: 'Nam, trẻ, sôi nổi, năng lượng cao', color: '#1d4ed8' },
-};
+import { getBundledVoice, voiceAvatarUrl, voiceSampleUrl } from '../model/narration-voices';
 
 export function VoicePicker({
     id,
@@ -23,7 +13,7 @@ export function VoicePicker({
     disabled,
 }: {
     id: string;
-    voices: { id: string; name: string }[];
+    voices: readonly { id: string; name: string }[];
     value: string;
     onValueChange: (voice: string) => void;
     disabled: boolean;
@@ -56,7 +46,7 @@ export function VoicePicker({
         player.pause();
         sampleId.current = voice;
         setError('');
-        player.src = `${import.meta.env.BASE_URL}audio/voice-samples/${voice}.mp3`;
+        player.src = voiceSampleUrl(voice);
         try {
             await player.play();
         } catch (cause) {
@@ -95,7 +85,7 @@ export function VoicePicker({
                         className="no-scrollbar max-h-100 min-h-0 overflow-y-auto"
                     >
                         {voices.map((voice) => {
-                            const style = voiceStyles[voice.id];
+                            const style = getBundledVoice(voice.id);
                             const active = playing === voice.id;
                             return (
                                 <div
@@ -126,7 +116,7 @@ export function VoicePicker({
                                         </span>
                                         {style && (
                                             <img
-                                                src={`${import.meta.env.BASE_URL}images/voice-avatars/${voice.id}.jpg`}
+                                                src={voiceAvatarUrl(voice.id)}
                                                 alt=""
                                                 aria-hidden="true"
                                                 width={40}

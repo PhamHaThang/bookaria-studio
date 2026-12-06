@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AudioLines, Headphones, RotateCcw } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -33,6 +33,7 @@ import { useFileUrl } from '../../scene/ui/AssetMediaPreview';
 import { NavigationGuard } from '../../scene/ui/NavigationGuard';
 import { uploadFile } from '../api/upload-file';
 import { assetKeys, assetsApi } from '../model/assets';
+import { BUNDLED_NARRATION_VOICES, DEFAULT_NARRATION_VOICE_ID } from '../model/narration-voices';
 import { runAssetUpload, type UploadCheckpoint, type UploadStage } from '../model/upload';
 import { VoicePicker } from './VoicePicker';
 
@@ -78,10 +79,8 @@ export function NarrationGenerator({
     const setOpen = setControlledOpen ?? setUncontrolledOpen;
     const [text, setText] = useState('');
     const [name, setName] = useState('Lời đọc từ văn bản');
-    const [voices, setVoices] = useState<{ id: string; name: string }[]>([]);
-    const [voice, setVoice] = useState('');
+    const [voice, setVoice] = useState(DEFAULT_NARRATION_VOICE_ID);
     const [options, setOptions] = useState(() => NarrationOptionsSchema.parse({}));
-    const [loading, setLoading] = useState(false);
     const [generating, setGenerating] = useState(false);
     const [stage, setStage] = useState<UploadStage | null>(null);
     const [progress, setProgress] = useState(0);
@@ -93,10 +92,19 @@ export function NarrationGenerator({
     }>();
     const [checkpoint, setCheckpoint] = useState<UploadCheckpoint | null>(null);
     const [error, setError] = useState('');
-    const [retry, setRetry] = useState(0);
     const request = useRef<AbortController | null>(null);
     const preview = useRef<HTMLDivElement | null>(null);
     const url = useFileUrl(generated?.file ?? null);
+    const voicesQuery = useQuery({
+        queryKey: assetKeys.narrationVoices(user?.id || ''),
+        queryFn: ({ signal }) => assetsApi.narrationVoices(signal),
+        enabled: open && Boolean(user?.id),
+        staleTime: 10 * 60 * 1000,
+        gcTime: 60 * 60 * 1000,
+        refetchOnWindowFocus: false,
+        retry: false,
+    });
+    const voices = voicesQuery.data ?? BUNDLED_NARRATION_VOICES;
     const busy = generating || Boolean(stage);
     const stale = Boolean(
         generated &&
@@ -114,31 +122,16 @@ export function NarrationGenerator({
         if (open && generated) preview.current?.scrollIntoView({ block: 'nearest' });
     }, [open, generated]);
 
-    // biome-ignore lint/correctness/useExhaustiveDependencies: retry explicitly reloads voices after a failed request.
     useEffect(() => {
-        if (!open || !user?.id) return;
-        const controller = new AbortController();
-        setLoading(true);
-        setError('');
-        void assetsApi
-            .narrationVoices(controller.signal)
-            .then((items) => {
-                if (controller.signal.aborted) return;
-                setVoices(items);
-                setVoice((value) =>
-                    items.some((item) => item.id === value)
-                        ? value
-                        : items.find((item) => item.id === 'maichi')?.id || items[0].id,
-                );
-            })
-            .catch((cause) => {
-                if (!controller.signal.aborted) setError(errorMessage(cause));
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setLoading(false);
-            });
-        return () => controller.abort();
-    }, [open, user?.id, retry]);
+        if (!voicesQuery.data?.length) return;
+        const available = voicesQuery.data;
+        setVoice((value) =>
+            available.some((item) => item.id === value)
+                ? value
+                : available.find((item) => item.id === DEFAULT_NARRATION_VOICE_ID)?.id ||
+                  available[0].id,
+        );
+    }, [voicesQuery.data]);
 
     useEffect(() => {
         if (!user?.id) request.current?.abort();
@@ -223,12 +216,11 @@ export function NarrationGenerator({
         setOpen(false);
         setText('');
         setName('Lời đọc từ văn bản');
-        setVoice('');
+        setVoice(DEFAULT_NARRATION_VOICE_ID);
         setOptions(NarrationOptionsSchema.parse({}));
         setGenerated(undefined);
         setCheckpoint(null);
         setError('');
-        setRetry(0);
         setGenerating(false);
         setStage(null);
         setProgress(0);
@@ -279,31 +271,29 @@ export function NarrationGenerator({
                                 <FieldLabel htmlFor={`${id}-voice`} className="m-0">
                                     Giọng đọc
                                 </FieldLabel>
-                                {loading ? (
-                                    <p
+                                <VoicePicker
+                                    id={`${id}-voice`}
+                                    value={voice}
+                                    onValueChange={setVoice}
+                                    disabled={frozen || !voices.length}
+                                    voices={voices}
+                                />
+                                {voicesQuery.isError && (
+                                    <div
                                         role="status"
-                                        className="m-0 flex h-10 items-center gap-2 text-muted-foreground text-sm"
+                                        className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-xs"
                                     >
-                                        <Spinner aria-hidden="true" />
-                                        Đang tải giọng đọc…
-                                    </p>
-                                ) : (
-                                    <VoicePicker
-                                        id={`${id}-voice`}
-                                        value={voice}
-                                        onValueChange={setVoice}
-                                        disabled={frozen || !voices.length}
-                                        voices={voices}
-                                    />
-                                )}
-                                {!loading && !voices.length && (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => setRetry(retry + 1)}
-                                    >
-                                        Tải lại giọng đọc
-                                    </Button>
+                                        <span>{errorMessage(voicesQuery.error)}</span>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="xs"
+                                            disabled={voicesQuery.isFetching}
+                                            onClick={() => void voicesQuery.refetch()}
+                                        >
+                                            Thử kết nối lại
+                                        </Button>
+                                    </div>
                                 )}
                             </Field>
                             <div className="grid shrink-0 grid-cols-2 gap-x-6 gap-y-2">
@@ -615,7 +605,7 @@ export function NarrationGenerator({
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    disabled={loading || frozen || !voice || !text.trim()}
+                                    disabled={frozen || !voice || !text.trim()}
                                     onClick={() => void generate()}
                                 >
                                     <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -640,7 +630,7 @@ export function NarrationGenerator({
                                 <Button
                                     type="button"
                                     className="min-w-0 flex-1 sm:min-w-36 sm:flex-none"
-                                    disabled={loading || frozen || !voice || !text.trim()}
+                                    disabled={frozen || !voice || !text.trim()}
                                     onClick={() => void generate()}
                                 >
                                     {generating && <Spinner aria-hidden="true" />}

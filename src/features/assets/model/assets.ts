@@ -10,6 +10,7 @@ export const assetKeys = {
     detail: (userId: string, id: string) => ['assets', userId, 'detail', id] as const,
     usages: (userId: string, id: string) => ['assets', userId, 'usages', id] as const,
     categories: (userId: string) => ['assets', userId, 'categories'] as const,
+    narrationVoices: (userId: string) => ['assets', userId, 'narration-voices'] as const,
 };
 export function assetProcessingError(reason: string | null | undefined): string {
     return reason?.trim() || 'Hãy thử lại sau. Nếu lỗi lặp lại, hãy liên hệ bộ phận hỗ trợ.';
