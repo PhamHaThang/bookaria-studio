@@ -1,6 +1,6 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { BookOpen, CircleAlert, SlidersHorizontal, X } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { libraryAssetLocation } from '@/features/assets/model/search';
 import { BOOK_LANGUAGES, bookLanguageOptions } from '@/features/books/model/languages';
@@ -9,7 +9,7 @@ import { BOOK_AGE_MAX } from '@/shared/contracts/common.schema';
 import { Button } from '@/shared/ui/Button';
 import { FormSelect } from '@/shared/ui/FormSelect';
 import { SearchFilter, SelectFilter } from '@/shared/ui/LiveFilters';
-import { Pagination } from '@/shared/ui/Pagination';
+import { LoadMoreButton } from '@/shared/ui/LoadMoreButton';
 import {
     Empty,
     EmptyContent,
@@ -64,29 +64,32 @@ function ExploreBooks() {
     const results = useRef<HTMLElement>(null);
     const searchInput = useRef<HTMLInputElement>(null);
     const query = readDiscoverySearch(params);
-    const listing = useQuery({
-        queryKey: ['discovery', 'books', query],
-        queryFn: ({ signal }) => discoveryApi.books(query, signal),
+    const { page: _ignoredPage, ...filterQuery } = query;
+    const listing = useInfiniteQuery({
+        queryKey: ['discovery', 'books', filterQuery],
+        initialPageParam: 1,
+        queryFn: ({ pageParam, signal }) =>
+            discoveryApi.books({ ...filterQuery, page: pageParam }, signal),
+        getNextPageParam: (lastPage) =>
+            lastPage.meta.page < lastPage.meta.totalPages ? lastPage.meta.page + 1 : undefined,
         placeholderData: keepPreviousData,
         networkMode: 'always',
         staleTime: 0,
     });
-    const meta = listing.data?.meta;
-    const books = listing.data?.data;
+    const meta = listing.data?.pages.at(-1)?.meta;
+    const books = useMemo(() => {
+        if (!listing.data) return undefined;
+        const seen = new Set<string>();
+        return listing.data.pages.flatMap((page) =>
+            page.data.filter((book) => {
+                if (seen.has(book.slug)) return false;
+                seen.add(book.slug);
+                return true;
+            }),
+        );
+    }, [listing.data]);
     const loading = listing.isPending || (listing.isPlaceholderData && !books?.length);
-    useEffect(() => {
-        if (
-            !listing.isPlaceholderData &&
-            !listing.isFetching &&
-            meta &&
-            query.page > Math.max(1, meta.totalPages)
-        )
-            setParams(
-                (current) =>
-                    updateDiscoverySearch(current, { page: String(Math.max(1, meta.totalPages)) }),
-                { replace: true },
-            );
-    }, [listing.isPlaceholderData, listing.isFetching, meta, query.page, setParams]);
+    const updating = listing.isFetching && !listing.isFetchingNextPage;
 
     const languageLabel = query.language
         ? bookLanguageOptions(query.language).find((item) => item.value === query.language)?.label
@@ -267,11 +270,11 @@ function ExploreBooks() {
                     Kết quả tìm kiếm sách
                 </h2>
                 <p role="status" className="sr-only">
-                    {listing.isFetching
+                    {updating
                         ? 'Đang cập nhật…'
                         : meta && `${meta.total.toLocaleString('vi-VN')} cuốn sách`}
                 </p>
-                <SearchActivity query={query.q} fetching={listing.isFetching} />
+                <SearchActivity query={query.q} fetching={updating} />
                 {loading ? (
                     <PublicBooksSkeleton />
                 ) : listing.isError ? (
@@ -296,7 +299,7 @@ function ExploreBooks() {
                                 ? undefined
                                 : 'motion-safe:fade-in-60 motion-safe:animate-in motion-safe:duration-200'
                         }
-                        aria-busy={listing.isFetching}
+                        aria-busy={updating}
                     >
                         <PublicBooks books={books} />
                     </div>
@@ -367,23 +370,16 @@ function ExploreBooks() {
                         )}
                     </Empty>
                 )}
-                {meta && meta.totalPages > 1 && (
-                    <Pagination
-                        page={query.page}
-                        totalPages={meta.totalPages}
-                        busy={listing.isFetching}
-                        label="Phân trang thư viện"
-                        className="mt-8 justify-center sm:justify-center"
-                        onPage={(page) => {
-                            setParams(
-                                (current) => updateDiscoverySearch(current, { page: String(page) }),
-                                { preventScrollReset: true },
-                            );
-                            results.current?.focus({ preventScroll: true });
-                            results.current?.scrollIntoView({ block: 'start' });
-                        }}
-                    />
-                )}
+                <LoadMoreButton
+                    hasMore={Boolean(listing.hasNextPage)}
+                    loading={listing.isFetchingNextPage}
+                    error={listing.isFetchNextPageError}
+                    loadedCount={books?.length ?? 0}
+                    totalCount={meta?.total}
+                    label="Xem thêm sách"
+                    unit="cuốn sách"
+                    onLoadMore={() => void listing.fetchNextPage()}
+                />
             </section>
         </>
     );

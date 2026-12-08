@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderOpen, RotateCcw } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Link,
     type NavigateOptions,
@@ -29,7 +29,7 @@ import { Feedback } from '@/shared/ui/Feedback';
 import { FilterBar } from '@/shared/ui/FilterBar';
 import { FormSelect } from '@/shared/ui/FormSelect';
 import { SearchFilter } from '@/shared/ui/LiveFilters';
-import { Pagination } from '@/shared/ui/Pagination';
+import { LoadMoreButton } from '@/shared/ui/LoadMoreButton';
 import { Checkbox } from '@/shared/ui/primitives/checkbox';
 import {
     Empty,
@@ -201,10 +201,7 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
         if (completed) void cache.invalidateQueries({ queryKey: assetKeys.lists(userId) });
     }, [completed, cache, userId]);
     const generating =
-        !library &&
-        query.page === 1 &&
-        (!query.type || query.type === 'MODEL') &&
-        query.hasAnimation !== true
+        !library && (!query.type || query.type === 'MODEL') && query.hasAnimation !== true
             ? (modelJobs.data ?? []).filter(
                   (job) =>
                       job.status !== 'SUCCEEDED' &&
@@ -237,35 +234,53 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
             );
         }
     }
-    const listing = useQuery({
-        queryKey: assetKeys.list(user?.id || '', query),
-        queryFn: ({ signal }) => assetsApi.list(query, signal),
+    const { page: _ignoredPage, ...filterQuery } = query;
+    const listing = useInfiniteQuery({
+        queryKey: assetKeys.list(user?.id || '', filterQuery),
+        initialPageParam: 1,
+        queryFn: ({ pageParam, signal }) =>
+            assetsApi.list({ ...filterQuery, page: pageParam }, signal),
+        getNextPageParam: (lastPage) =>
+            lastPage.meta.page < lastPage.meta.totalPages ? lastPage.meta.page + 1 : undefined,
         enabled: Boolean(user),
         placeholderData: library
             ? (previous, previousQuery) =>
                   previousQuery?.queryKey[1] === user?.id &&
-                  (previousQuery?.queryKey[3] as ListAssetsQuery | undefined)?.type ===
-                      query.type &&
-                  previous?.data.length
+                  (previousQuery?.queryKey[3] as Omit<ListAssetsQuery, 'page'> | undefined)
+                      ?.type === filterQuery.type &&
+                  previous?.pages.some((page) => page.data.length > 0)
                       ? previous
                       : undefined
             : undefined,
         refetchInterval: (state) =>
             !state.state.error &&
-            state.state.data?.data.some((asset) => asset.status === 'PROCESSING')
+            state.state.data?.pages.some((page) =>
+                page.data.some((asset) => asset.status === 'PROCESSING'),
+            )
                 ? 3000
                 : false,
     });
+    const assets = useMemo(() => {
+        if (!listing.data) return [];
+        const seen = new Set<string>();
+        return listing.data.pages.flatMap((page) =>
+            page.data.filter((asset) => {
+                if (seen.has(asset.id)) return false;
+                seen.add(asset.id);
+                return true;
+            }),
+        );
+    }, [listing.data]);
     const processingModels = useRef<Set<string>>(new Set());
     useEffect(() => {
-        const assets = library ? [] : (listing.data?.data ?? []);
+        const trackedAssets = library ? [] : assets;
         const previous = processingModels.current;
         processingModels.current = new Set(
-            assets
+            trackedAssets
                 .filter((asset) => asset.type === 'MODEL' && asset.status === 'PROCESSING')
                 .map((asset) => asset.id),
         );
-        for (const asset of assets) {
+        for (const asset of trackedAssets) {
             if (asset.status !== 'FAILED' || !previous.has(asset.id)) continue;
             if (userId) void cache.invalidateQueries({ queryKey: notificationKeys.all(userId) });
             toast.error(`Chưa xử lý được “${asset.name}”`, {
@@ -275,28 +290,15 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                 duration: 8000,
             });
         }
-    }, [cache, library, listing.data, userId]);
+    }, [assets, cache, library, userId]);
 
     const categories = useQuery({
         queryKey: assetKeys.categories(user?.id || ''),
         queryFn: ({ signal }) => assetsApi.categories(signal),
         enabled: Boolean(user) && query.scope === 'library',
     });
-    const meta = listing.data?.meta;
-    useEffect(() => {
-        if (
-            !listing.isPlaceholderData &&
-            !listing.isFetching &&
-            meta &&
-            query.page > Math.max(1, meta.totalPages)
-        ) {
-            setParams(
-                (current) =>
-                    updateAssetSearch(current, { page: String(Math.max(1, meta.totalPages)) }),
-                { replace: true },
-            );
-        }
-    }, [listing.isPlaceholderData, listing.isFetching, meta, query.page, setParams]);
+    const meta = listing.data?.pages.at(-1)?.meta;
+    const updating = listing.isFetching && !listing.isFetchingNextPage;
     const change = useCallback(
         (changes: Record<string, string | undefined>, options?: NavigateOptions) => {
             setParams((current) => updateAssetSearch(current, changes), options);
@@ -318,7 +320,7 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                 categories={categories.data}
                 change={change}
                 filtered={filtered}
-                loading={listing.isFetching}
+                loading={updating}
                 clearFilters={clearFilters}
                 searchInput={searchInput}
             />
@@ -366,13 +368,13 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                     focusModelJob={linkedModelJob ?? state?.focusModelJob}
                 />
             )}
-            <SearchActivity query={query.q} fetching={listing.isFetching} />
+            <SearchActivity query={query.q} fetching={updating} />
             {listing.isPending ? (
                 <AssetCardGridSkeleton scope={scope} />
             ) : listing.isError ? (
                 <RetryNotice
                     message={errorMessage(listing.error)}
-                    busy={listing.isFetching}
+                    busy={updating}
                     onRetry={() => void listing.refetch()}
                 />
             ) : (
@@ -384,12 +386,12 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                 >
                     {library && (
                         <p className="sr-only" role="status">
-                            {listing.isFetching
+                            {updating
                                 ? 'Đang cập nhật…'
                                 : `${meta?.total ?? 0} tài nguyên${query.q ? ` khớp “${query.q}”` : ''}`}
                         </p>
                     )}
-                    {library && listing.data.data.length === 0 ? (
+                    {library && assets.length === 0 ? (
                         <Empty className="min-h-48 gap-5 px-4 py-9 sm:min-h-70 sm:py-12">
                             <EmptyHeader className="gap-2">
                                 <EmptyMedia>
@@ -474,13 +476,9 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                                     'motion-safe:fade-in-60 motion-safe:animate-in motion-safe:duration-200',
                             )}
                         >
-                            <AssetCardGrid
-                                assets={listing.data.data}
-                                busy={listing.isFetching}
-                                onPreview={setPreview}
-                            />
+                            <AssetCardGrid assets={assets} busy={updating} onPreview={setPreview} />
                         </div>
-                    ) : listing.data.data.length === 0 && generating.length === 0 ? (
+                    ) : assets.length === 0 && generating.length === 0 ? (
                         <Empty className="empty-state px-5 py-16 max-[760px]:px-3 max-[760px]:py-12">
                             <EmptyHeader>
                                 <EmptyMedia>
@@ -541,31 +539,23 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                     ) : (
                         <AssetCardGrid
                             scope={scope}
-                            assets={listing.data.data}
+                            assets={assets}
                             generating={generating}
                             focusModelJob={linkedModelJob ?? state?.focusModelJob}
-                            busy={listing.isFetching}
+                            busy={updating}
                             onPreview={setPreview}
                         />
                     )}
-                    {meta && meta.totalPages > 1 && (
-                        <Pagination
-                            page={query.page}
-                            totalPages={meta.totalPages}
-                            busy={listing.isFetching}
-                            label="Phân trang tài nguyên"
-                            onPage={(page) => {
-                                change(
-                                    { page: String(page) },
-                                    library ? { preventScrollReset: true } : undefined,
-                                );
-                                if (library) {
-                                    results.current?.focus({ preventScroll: true });
-                                    results.current?.scrollIntoView({ block: 'start' });
-                                }
-                            }}
-                        />
-                    )}
+                    <LoadMoreButton
+                        hasMore={Boolean(listing.hasNextPage)}
+                        loading={listing.isFetchingNextPage}
+                        error={listing.isFetchNextPageError}
+                        loadedCount={assets.length}
+                        totalCount={meta?.total}
+                        label="Xem thêm tài nguyên"
+                        unit="tài nguyên"
+                        onLoadMore={() => void listing.fetchNextPage()}
+                    />
                 </section>
             )}
             {preview &&

@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Badge } from '@/shared/ui/Badge';
 import { BookCoverImage } from '@/shared/ui/BookCoverImage';
@@ -8,7 +8,7 @@ import { Button } from '@/shared/ui/Button';
 import { ConfirmationDialog } from '@/shared/ui/ConfirmationDialog';
 import { SearchFilter, SelectFilter } from '@/shared/ui/LiveFilters';
 import { LoadingState } from '@/shared/ui/LoadingState';
-import { Pagination } from '@/shared/ui/Pagination';
+import { LoadMoreButton } from '@/shared/ui/LoadMoreButton';
 import { AlertDialogAction, AlertDialogCancel } from '@/shared/ui/primitives/alert-dialog';
 import { Button as ActionButton } from '@/shared/ui/primitives/button';
 import {
@@ -47,6 +47,7 @@ export function BooksPage() {
     const { user } = useAuth();
     const [params, setParams] = useSearchParams();
     const query = readBookSearch(params);
+    const { page: _ignoredPage, ...filterQuery } = query;
     const hasFilters = Boolean(query.q || query.status);
     const createBookTo = { pathname: '/books/new', search: params.toString() };
     const cache = useQueryClient();
@@ -55,9 +56,13 @@ export function BooksPage() {
     const [notice, setNotice] = useState<string | null>(null);
     const [info, setInfo] = useState<{ bookId: string; opener: HTMLElement | null } | null>(null);
     const [stats, setStats] = useState<{ bookId: string; opener: HTMLElement } | null>(null);
-    const listing = useQuery({
-        queryKey: bookKeys.list(user?.id || '', 'list', query),
-        queryFn: ({ signal }) => booksApi.list(query, signal),
+    const listing = useInfiniteQuery({
+        queryKey: bookKeys.list(user?.id || '', 'list', filterQuery),
+        initialPageParam: 1,
+        queryFn: ({ pageParam, signal }) =>
+            booksApi.list({ ...filterQuery, page: pageParam }, signal),
+        getNextPageParam: (lastPage) =>
+            lastPage.meta.page < lastPage.meta.totalPages ? lastPage.meta.page + 1 : undefined,
         enabled: Boolean(user),
     });
     const remove = useMutation({
@@ -69,16 +74,19 @@ export function BooksPage() {
             await cache.invalidateQueries({ queryKey: bookKeys.all });
         },
     });
-    const meta = listing.data?.meta;
-    useEffect(() => {
-        if (!listing.isFetching && meta && query.page > Math.max(1, meta.totalPages)) {
-            setParams(
-                (current) =>
-                    updateBookSearch(current, { page: String(Math.max(1, meta.totalPages)) }),
-                { replace: true },
-            );
-        }
-    }, [listing.isFetching, meta, query.page, setParams]);
+    const meta = listing.data?.pages.at(-1)?.meta;
+    const books = useMemo(() => {
+        if (!listing.data) return [];
+        const seen = new Set<string>();
+        return listing.data.pages.flatMap((page) =>
+            page.data.filter((book) => {
+                if (seen.has(book.id)) return false;
+                seen.add(book.id);
+                return true;
+            }),
+        );
+    }, [listing.data]);
+    const updating = listing.isFetching && !listing.isFetchingNextPage;
     function change(changes: Record<string, string | undefined>) {
         setParams((current) => updateBookSearch(current, changes));
     }
@@ -116,7 +124,7 @@ export function BooksPage() {
                             name="q"
                             value={query.q}
                             maxLength={100}
-                            loading={listing.isFetching}
+                            loading={updating}
                             placeholder="Tìm theo tên sách"
                         />
                     </Field>
@@ -145,16 +153,16 @@ export function BooksPage() {
                 total={meta?.total}
                 onChange={(status) => change({ status })}
             />
-            <SearchActivity query={query.q} fetching={listing.isFetching} />
+            <SearchActivity query={query.q} fetching={updating} />
             {listing.isPending && <LoadingState layout="books">Đang tải sách…</LoadingState>}
             {listing.isError && (
                 <RetryNotice
                     message={errorMessage(listing.error)}
-                    busy={listing.isFetching}
+                    busy={updating}
                     onRetry={() => void listing.refetch()}
                 />
             )}
-            {listing.isSuccess && listing.data.data.length > 0 && (
+            {listing.isSuccess && books.length > 0 && (
                 <>
                     <ul
                         className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,205px),1fr))] gap-4 p-0"
@@ -172,7 +180,7 @@ export function BooksPage() {
                                 </Link>
                             </Card>
                         </li>
-                        {listing.data.data.map((book) => (
+                        {books.map((book) => (
                             <Card
                                 key={book.id}
                                 asChild
@@ -266,15 +274,16 @@ export function BooksPage() {
                             </Card>
                         ))}
                     </ul>
-                    {meta && meta.totalPages > 1 && (
-                        <Pagination
-                            page={query.page}
-                            totalPages={meta.totalPages}
-                            busy={listing.isFetching}
-                            label="Phân trang sách"
-                            onPage={(page) => change({ page: String(page) })}
-                        />
-                    )}
+                    <LoadMoreButton
+                        hasMore={Boolean(listing.hasNextPage)}
+                        loading={listing.isFetchingNextPage}
+                        error={listing.isFetchNextPageError}
+                        loadedCount={books.length}
+                        totalCount={meta?.total}
+                        label="Xem thêm sách"
+                        unit="cuốn sách"
+                        onLoadMore={() => void listing.fetchNextPage()}
+                    />
                 </>
             )}
             {listing.isSuccess && meta?.total === 0 && (
