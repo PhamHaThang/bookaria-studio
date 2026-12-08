@@ -31,7 +31,24 @@ export function createNotificationsApi(http: AxiosInstance) {
 }
 
 export function notificationTarget(link: string | null): string | null {
-    if (!link || /[\\\s?#]/.test(link)) return null;
+    if (!link || /[\\\s#]/.test(link) || !link.startsWith('/') || link.startsWith('//'))
+        return null;
+    if (link.includes('?')) {
+        const [pathname, search, ...rest] = link.split('?');
+        if (rest.length > 0 || pathname !== '/assets') return null;
+        const params = new URLSearchParams(search);
+        const keys = [...params.keys()];
+        if (keys.length !== 2 || params.get('type') !== 'MODEL') return null;
+        const asset = params.get('asset');
+        const job = params.get('job');
+        if (asset !== null && IdSchema.safeParse(asset).success) {
+            return `/assets?type=MODEL&asset=${asset}`;
+        }
+        if (job !== null && IdSchema.safeParse(job).success) {
+            return `/assets?type=MODEL&job=${job}`;
+        }
+        return null;
+    }
     if (['/books', '/assets', '/profile', '/stats', '/notifications'].includes(link)) return link;
     const parts = link.split('/');
     if (parts[0] !== '' || !IdSchema.safeParse(parts[2]).success) return null;

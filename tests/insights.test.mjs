@@ -118,6 +118,8 @@ test('notification links only open recognized Studio routes and reject external/
         `/books/${id}/stats`,
         `/books/${id}/pages/${id}`,
         `/assets/${id}`,
+        `/assets?type=MODEL&asset=${id}`,
+        `/assets?type=MODEL&job=${id}`,
         '/profile',
         '/notifications',
     ])
@@ -130,6 +132,9 @@ test('notification links only open recognized Studio routes and reject external/
         '/\\evil.example',
         '/books/../../login',
         `/books/${id}?next=https://evil.example`,
+        `/assets?type=MODEL&asset=${id}&next=https://evil.example`,
+        `/assets?type=IMAGE&asset=${id}`,
+        '/assets?type=MODEL&asset=not-a-uuid',
         `/books/${id}%2f..`,
         `/books/${id}\n`,
         '/admin/users',

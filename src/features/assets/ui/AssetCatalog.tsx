@@ -200,6 +200,25 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
     useEffect(() => {
         if (completed) void cache.invalidateQueries({ queryKey: assetKeys.lists(userId) });
     }, [completed, cache, userId]);
+    const activeModelJobs = useRef<Set<string>>(new Set());
+    useEffect(() => {
+        const jobs = library ? [] : (modelJobs.data ?? []);
+        const previous = activeModelJobs.current;
+        activeModelJobs.current = new Set(
+            jobs
+                .filter((job) => job.status === 'QUEUED' || job.status === 'RUNNING')
+                .map((job) => job.id),
+        );
+        if (
+            userId &&
+            jobs.some(
+                (job) =>
+                    previous.has(job.id) && (job.status === 'SUCCEEDED' || job.status === 'FAILED'),
+            )
+        ) {
+            void cache.invalidateQueries({ queryKey: notificationKeys.all(userId) });
+        }
+    }, [cache, library, modelJobs.data, userId]);
     const generating =
         !library && (!query.type || query.type === 'MODEL') && query.hasAnimation !== true
             ? (modelJobs.data ?? []).filter(
