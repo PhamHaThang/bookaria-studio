@@ -5,6 +5,7 @@ import { type MotionValue, motion, useMotionValue, useTransform } from 'motion/r
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthRequiredLink } from '@/features/auth/ui/AuthDialogLink';
 import { Button } from '@/shared/ui/Button';
+import { SCROLL_TO_TOP_EVENT } from '@/shared/ui/FloatingScrollToTop';
 import {
     computeTrackProgress,
     HOW_IT_WORKS_STEPS,
@@ -159,10 +160,11 @@ export function HomeHowItWorks() {
 
             const lock = programmaticLockRef.current;
             if (lock) {
-                if (
-                    Math.abs(window.scrollY - lock.targetY) <= 6 ||
-                    performance.now() >= lock.expiresAt
-                ) {
+                const arrived =
+                    lock.targetY === 0
+                        ? window.scrollY <= 0
+                        : Math.abs(window.scrollY - lock.targetY) <= 6;
+                if (arrived || performance.now() >= lock.expiresAt) {
                     programmaticLockRef.current = null;
                 } else {
                     return;
@@ -182,9 +184,18 @@ export function HomeHowItWorks() {
             programmaticLockRef.current = null;
         };
 
+        const lockForScrollToTop = () => {
+            const instant = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            programmaticLockRef.current = {
+                targetY: 0,
+                expiresAt: performance.now() + (instant ? 60 : 2500),
+            };
+        };
+
         const observer = new ResizeObserver(syncFromScroll);
         observer.observe(track);
         media.addEventListener('change', syncFromScroll);
+        window.addEventListener(SCROLL_TO_TOP_EVENT, lockForScrollToTop);
         window.addEventListener('scroll', syncFromScroll, { passive: true });
         window.addEventListener('scrollend', syncFromScroll, { passive: true });
         window.addEventListener('resize', syncFromScroll, { passive: true });
@@ -195,6 +206,7 @@ export function HomeHowItWorks() {
         return () => {
             observer.disconnect();
             media.removeEventListener('change', syncFromScroll);
+            window.removeEventListener(SCROLL_TO_TOP_EVENT, lockForScrollToTop);
             window.removeEventListener('scroll', syncFromScroll);
             window.removeEventListener('scrollend', syncFromScroll);
             window.removeEventListener('resize', syncFromScroll);
@@ -256,9 +268,13 @@ export function HomeHowItWorks() {
         >
             <div
                 ref={trackRef}
+                data-scroll-skip-track=""
                 className="lg:[@media(min-height:700px)]:h-[calc(310dvh-var(--public-header-space,4.75rem))]"
             >
-                <div className="relative mx-auto w-full max-w-[1328px] px-6 sm:px-8 lg:[@media(min-height:700px)]:sticky lg:[@media(min-height:700px)]:top-[var(--public-header-space,4.75rem)] lg:[@media(min-height:700px)]:z-[15] lg:[@media(min-height:700px)]:flex lg:[@media(min-height:700px)]:h-[calc(100dvh-var(--public-header-space,4.75rem))] lg:[@media(min-height:700px)]:flex-col lg:[@media(min-height:700px)_and_(max-height:819px)]:pb-[5.75rem] lg:[@media(min-height:700px)_and_(max-height:979px)]:pt-2 lg:[@media(min-height:820px)_and_(max-height:979px)]:pb-[5rem] lg:[@media(min-height:980px)]:pb-[4rem]">
+                <div
+                    data-scroll-skip-sticky=""
+                    className="relative mx-auto w-full max-w-[1328px] px-6 sm:px-8 lg:[@media(min-height:700px)]:sticky lg:[@media(min-height:700px)]:top-[var(--public-header-space,4.75rem)] lg:[@media(min-height:700px)]:z-[15] lg:[@media(min-height:700px)]:flex lg:[@media(min-height:700px)]:h-[calc(100dvh-var(--public-header-space,4.75rem))] lg:[@media(min-height:700px)]:flex-col lg:[@media(min-height:700px)_and_(max-height:819px)]:pb-[5.75rem] lg:[@media(min-height:700px)_and_(max-height:979px)]:pt-2 lg:[@media(min-height:820px)_and_(max-height:979px)]:pb-[5rem] lg:[@media(min-height:980px)]:pb-[4rem]"
+                >
                     <div className="w-full lg:[@media(min-height:700px)]:my-auto">
                         <HomeScrollReveal className="text-center">
                             <p className="m-0 mb-3 font-medium text-muted-foreground text-sm lg:[@media(min-height:700px)]:mb-1.5 lg:[@media(min-height:820px)]:mb-2.5">

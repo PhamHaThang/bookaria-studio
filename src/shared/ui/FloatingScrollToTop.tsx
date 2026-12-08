@@ -6,14 +6,105 @@ import { Button } from './primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from './primitives/tooltip';
 
 const SCROLL_TOP_THRESHOLD = 240;
+export const SCROLL_TO_TOP_EVENT = 'bookaria:scroll-to-top';
+
+interface StickyDeadZone {
+    start: number;
+    end: number;
+}
+
+let activeScrollCleanup: (() => void) | null = null;
+
+function findStickyDeadZone(startY: number): StickyDeadZone | null {
+    const track = document.querySelector<HTMLElement>('[data-scroll-skip-track]');
+    const sticky = track?.querySelector<HTMLElement>('[data-scroll-skip-sticky]');
+    if (!track || !sticky) return null;
+
+    const style = getComputedStyle(sticky);
+    if (style.position !== 'sticky') return null;
+
+    const stickyTop = Number.parseFloat(style.top) || 0;
+    const trackRect = track.getBoundingClientRect();
+    const stickyHeight = sticky.getBoundingClientRect().height;
+    const start = Math.max(0, Math.round(trackRect.top + startY - stickyTop));
+    const end = Math.max(start, Math.round(trackRect.bottom + startY - stickyHeight - stickyTop));
+
+    if (end - start <= 16 || startY <= start) return null;
+    return { start, end };
+}
+
+function animateScrollToTopSkippingZone(startY: number, zone: StickyDeadZone) {
+    activeScrollCleanup?.();
+
+    const gap = zone.end - zone.start;
+    const virtualStart = startY >= zone.end ? startY - gap : zone.start;
+    const duration = Math.min(720, Math.max(420, virtualStart * 0.2));
+    const startedAt = performance.now();
+    let rafId = 0;
+
+    const cleanup = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        window.removeEventListener('wheel', cleanup);
+        window.removeEventListener('touchstart', cleanup);
+        window.removeEventListener('keydown', onKeyDown);
+        if (activeScrollCleanup === cleanup) activeScrollCleanup = null;
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+        if (
+            event.key === 'ArrowUp' ||
+            event.key === 'ArrowDown' ||
+            event.key === 'PageUp' ||
+            event.key === 'PageDown' ||
+            event.key === 'Home' ||
+            event.key === 'End' ||
+            event.key === ' '
+        ) {
+            cleanup();
+        }
+    };
+
+    activeScrollCleanup = cleanup;
+    window.addEventListener('wheel', cleanup, { passive: true });
+    window.addEventListener('touchstart', cleanup, { passive: true });
+    window.addEventListener('keydown', onKeyDown, { passive: true });
+
+    const tick = (now: number) => {
+        const elapsed = Math.min(1, (now - startedAt) / duration);
+        // Smooth ease-out cubic curve across the visible scroll distance (excluding sticky hold).
+        const eased = 1 - (1 - elapsed) ** 3;
+        const virtualY = virtualStart * (1 - eased);
+        const nextY = virtualY > zone.start ? virtualY + gap : virtualY;
+        window.scrollTo(0, Math.max(0, Math.round(nextY)));
+
+        if (elapsed < 1) {
+            rafId = requestAnimationFrame(tick);
+        } else {
+            window.scrollTo(0, 0);
+            cleanup();
+        }
+    };
+
+    rafId = requestAnimationFrame(tick);
+}
 
 function scrollToTop(keyboardActivated: boolean) {
-    window.scrollTo({
-        top: 0,
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-            ? 'instant'
-            : 'smooth',
-    });
+    activeScrollCleanup?.();
+    window.dispatchEvent(new CustomEvent(SCROLL_TO_TOP_EVENT));
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+    } else {
+        const startY = window.scrollY;
+        const zone = findStickyDeadZone(startY);
+        if (zone) {
+            animateScrollToTopSkippingZone(startY, zone);
+        } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    }
+
     if (keyboardActivated) {
         document
             .querySelector<HTMLElement>('header a[href="/"], #main')
@@ -58,6 +149,7 @@ export function FloatingScrollToTop() {
         return () => {
             window.removeEventListener('scroll', update);
             window.removeEventListener('resize', update);
+            activeScrollCleanup?.();
         };
     }, []);
 
