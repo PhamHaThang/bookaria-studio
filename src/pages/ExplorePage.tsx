@@ -61,7 +61,6 @@ function ExploreBooks() {
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [topic, setTopic] = useState('');
     const [languageChoice, setLanguageChoice] = useState('');
-    const results = useRef<HTMLElement>(null);
     const searchInput = useRef<HTMLInputElement>(null);
     const query = readDiscoverySearch(params);
     const { page: _ignoredPage, ...filterQuery } = query;
@@ -260,12 +259,7 @@ function ExploreBooks() {
                     )}
                 </fieldset>
             )}
-            <section
-                ref={results}
-                tabIndex={-1}
-                aria-labelledby="explore-results"
-                className="mt-5 scroll-mt-24 outline-none sm:mt-7"
-            >
+            <section aria-labelledby="explore-results" className="mt-5 sm:mt-7">
                 <h2 id="explore-results" className="sr-only">
                     Kết quả tìm kiếm sách
                 </h2>

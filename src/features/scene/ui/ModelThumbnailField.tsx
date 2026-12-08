@@ -218,7 +218,7 @@ export function ModelThumbnailField({
                                 onClick={() => fileInput.current?.click()}
                             >
                                 <ImagePlus data-icon="inline-start" aria-hidden="true" />
-                                Chọn ảnh khác…
+                                Chọn ảnh khác
                             </Button>
                             <Button type="button" size="sm" onClick={() => setPreviewOpen(false)}>
                                 Đóng

@@ -209,7 +209,6 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
               )
             : [];
     const searchInput = useRef<HTMLInputElement>(null);
-    const results = useRef<HTMLElement>(null);
     const [selected, setPreview] = useState<Asset | null>(null);
     const personalAssets = useMatch('/assets');
     const linkedModelJob = IdSchema.safeParse(params.get('job')).data;
@@ -378,12 +377,7 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                     onRetry={() => void listing.refetch()}
                 />
             ) : (
-                <section
-                    ref={results}
-                    tabIndex={library ? -1 : undefined}
-                    aria-label={library ? 'Kết quả tài nguyên' : undefined}
-                    className={library ? 'scroll-mt-24 outline-none' : undefined}
-                >
+                <section aria-label={library ? 'Kết quả tài nguyên' : undefined}>
                     {library && (
                         <p className="sr-only" role="status">
                             {updating

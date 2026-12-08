@@ -286,7 +286,7 @@ export function BooksPage() {
                     />
                 </>
             )}
-            {listing.isSuccess && meta?.total === 0 && (
+            {listing.isSuccess && books.length === 0 && (
                 <Empty className="py-12">
                     <EmptyHeader>
                         <EmptyMedia>

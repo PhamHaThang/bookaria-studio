@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, RotateCcw, Smartphone } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, RotateCcw, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { useOpenAppQr } from '@/features/discovery/useOpenAppQr';
 import { Button } from '@/shared/ui/Button';
@@ -111,12 +111,12 @@ export function OpenAppQrPopover({
                             ) : (
                                 <Copy data-icon="inline-start" aria-hidden="true" />
                             )}
-                            {copied ? 'Đã chép' : 'Sao chép'}
+                            {copied ? 'Đã sao chép' : 'Sao chép'}
                         </Button>
                         <Button variant="default" size="sm" className="w-full" asChild>
                             <a href={url} target="_blank" rel="noopener noreferrer">
-                                <ExternalLink data-icon="inline-start" aria-hidden="true" />
                                 Mở ngay
+                                <ArrowUpRight data-icon="inline-end" aria-hidden="true" />
                             </a>
                         </Button>
                     </div>

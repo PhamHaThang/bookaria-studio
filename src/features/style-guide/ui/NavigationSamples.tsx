@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Disclosure } from '@/shared/ui/Disclosure';
 import { FilterBar } from '@/shared/ui/FilterBar';
+import { LoadMoreButton } from '@/shared/ui/LoadMoreButton';
 import { Pagination } from '@/shared/ui/Pagination';
 import { Checkbox } from '@/shared/ui/primitives/checkbox';
 import { Field, FieldLabel } from '@/shared/ui/primitives/field';
@@ -11,6 +12,7 @@ export function NavigationSamples() {
     const [filter, setFilter] = useState('all');
     const [page, setPage] = useState(1);
     const [busy, setBusy] = useState(false);
+    const [loadedCount, setLoadedCount] = useState(12);
     return (
         <GuideSection
             id="navigation"
@@ -99,6 +101,21 @@ export function NavigationSamples() {
                         totalPages={3}
                         onPage={setPage}
                         label="Phân trang mẫu"
+                    />
+                </Sample>
+                <Sample
+                    title="Tải thêm cho lưới thẻ"
+                    source="@/shared/ui/LoadMoreButton · hasMore / loading / loadedCount / totalCount"
+                >
+                    <LoadMoreButton
+                        hasMore={loadedCount < 36}
+                        loading={busy}
+                        loadedCount={loadedCount}
+                        totalCount={36}
+                        label="Xem thêm sách"
+                        unit="cuốn sách"
+                        className="mt-0"
+                        onLoadMore={() => setLoadedCount((count) => Math.min(36, count + 12))}
                     />
                 </Sample>
                 <Sample title="Mở rộng nội dung" source="@/shared/ui/Disclosure → Accordion">

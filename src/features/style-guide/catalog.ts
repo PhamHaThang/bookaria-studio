@@ -10,13 +10,13 @@ export const auditNotes = [
         source: 'shared/ui/Button.tsx → primitives/button.tsx',
     },
     {
-        group: 'Phân trang',
+        group: 'Phân trang & Xem thêm',
         status: 'Đã đồng bộ',
         finding:
-            'Sách, tài nguyên, khám phá, thống kê và Admin đều dùng shared/ui/Pagination. Các màn truyền trạng thái đang tải để khóa cả hai nút.',
+            'Lưới thẻ duyệt nội dung (Khám phá sách, Sách của tôi, Thư viện tài nguyên) dùng shared/ui/LoadMoreButton với useInfiniteQuery. Các danh sách bảng và vận hành (Thùng rác, Thống kê, Quản trị) dùng shared/ui/Pagination (gọn 1 dòng trên mobile).',
         recommendation:
-            'Truyền page, totalPages, onPage, label và busy. Màn hình quản lý URL và bộ lọc; component quản lý giao diện, giới hạn đầu/cuối và trạng thái khóa.',
-        source: 'pages/BooksPage.tsx, AssetsPage.tsx, ExplorePage.tsx; shared/ui/Pagination.tsx',
+            'Duyệt thẻ hình ảnh dùng LoadMoreButton; bảng dữ liệu hoặc danh sách cần nhảy nhanh từng trang dùng Pagination.',
+        source: 'shared/ui/LoadMoreButton.tsx; shared/ui/Pagination.tsx',
     },
     {
         group: 'Kích thước control',
@@ -88,8 +88,8 @@ export const componentFamilies = [
     ],
     [
         'Điều hướng',
-        'Tabs, FilterBar, Pagination, Disclosure',
-        'Đổi panel, lọc, chuyển trang và mở rộng nội dung.',
+        'Tabs, FilterBar, Pagination, LoadMoreButton, Disclosure',
+        'Đổi panel, lọc, chuyển trang, tải thêm và mở rộng nội dung.',
     ],
     [
         'Menu & trợ giúp',
