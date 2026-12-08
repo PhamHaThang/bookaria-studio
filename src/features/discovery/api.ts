@@ -43,9 +43,13 @@ export function createDiscoveryApi(http: AxiosInstance) {
     };
 }
 
-export function publishedReaderUrl(slug: string) {
+export function viewerAppUrl() {
     const origin = new URL(
         HttpUrlSchema.parse(import.meta.env?.VITE_VIEWER_ORIGIN || 'https://viewer.localhost:5174'),
     );
-    return new URL(`/b/${SlugSchema.parse(slug)}`, origin.origin).href;
+    return `${origin.origin}/`;
+}
+
+export function publishedReaderUrl(slug: string) {
+    return new URL(`/b/${SlugSchema.parse(slug)}`, viewerAppUrl()).href;
 }

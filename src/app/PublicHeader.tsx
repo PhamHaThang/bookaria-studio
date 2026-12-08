@@ -9,6 +9,7 @@ import { BookariaLogo, bookariaLogoLinkStyles } from '@/shared/ui/BookariaLogo';
 import { Button } from '@/shared/ui/Button';
 import { ThemeSwitcher } from '@/shared/ui/ThemeSwitcher';
 import { HeaderAccountActions } from './HeaderAccountActions';
+import { OpenAppQrPopover } from './OpenAppQrPopover';
 import {
     PublicHeaderNavigation,
     PublicMobileNavigation,
@@ -86,10 +87,11 @@ export function PublicHeader() {
                 <PublicHeaderNavigation links={destinations} activePath={activePath} />
                 <div className="ml-auto flex min-w-0 items-center justify-end gap-1.5 sm:gap-3 min-[360px]:gap-2 [&_[data-slot=button]]:whitespace-nowrap">
                     {signedIn ? (
-                        <HeaderAccountActions variant="compact" showStudio />
+                        <HeaderAccountActions variant="compact" showStudio showOpenApp />
                     ) : (
                         <>
                             <ThemeSwitcher placement="header" />
+                            <OpenAppQrPopover />
                             <div className="hidden items-center gap-3 lg:flex">
                                 <Button
                                     variant="ghost"
