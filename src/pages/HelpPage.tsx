@@ -14,6 +14,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { type MouseEvent, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuthDialogLink, AuthRequiredLink } from '@/features/auth/ui/AuthDialogLink';
+import { OpenAppCard } from '@/features/discovery/OpenAppCard';
 import { chapters, shortcutGroups, uploadLimits } from '@/features/help/guide';
 import { Button } from '@/shared/ui/Button';
 import {
@@ -57,7 +58,7 @@ const questions = [
     {
         id: 'app',
         title: 'Tôi có cần cài ứng dụng để đọc sách AR không?',
-        text: 'Bạn có thể đọc sách và xem AR ngay trong trình duyệt. Khi quét sách in, hãy cho phép trình duyệt dùng camera.',
+        text: 'Bạn có thể đọc sách và xem AR ngay trong trình duyệt. Khi quét sách in, hãy cho phép trình duyệt dùng camera. Bạn cũng có thể thêm Bookaria ra màn hình chính để mở nhanh và đọc ngoại tuyến mà không cần cài qua App Store hay CH Play.',
     },
     {
         id: 'upload',
@@ -331,12 +332,23 @@ export function HelpPage() {
                             </div>
                             {id === 'noi-dung' && <AudioFlowExample />}
                             {id === 'doc-sach' && (
-                                <Button asChild variant="outline" className="mt-5 ml-12 sm:ml-13">
-                                    <Link to="/library">
-                                        Khám phá sách{' '}
-                                        <ArrowRight aria-hidden="true" data-icon="inline-end" />
-                                    </Link>
-                                </Button>
+                                <>
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        className="mt-5 ml-12 sm:ml-13"
+                                    >
+                                        <Link to="/library">
+                                            Khám phá sách{' '}
+                                            <ArrowRight aria-hidden="true" data-icon="inline-end" />
+                                        </Link>
+                                    </Button>
+                                    <OpenAppCard
+                                        headingId="help-app-heading"
+                                        headingLevel="h3"
+                                        className="mt-6 sm:mt-7"
+                                    />
+                                </>
                             )}
                         </section>
                     ))}

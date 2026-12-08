@@ -1,3 +1,4 @@
+import { HomeAppSection } from '@/features/home/ui/HomeAppSection';
 import { HomeCapabilities } from '@/features/home/ui/HomeCapabilities';
 import { HomeFaq } from '@/features/home/ui/HomeFaq';
 import { HomeHero } from '@/features/home/ui/HomeHero';
@@ -18,6 +19,7 @@ export function HomePage() {
                 <HomeStudioSection />
             </div>
             <HomeFaq />
+            <HomeAppSection />
         </>
     );
 }

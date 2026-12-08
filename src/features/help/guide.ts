@@ -89,6 +89,10 @@ export const chapters = [
                 title: 'Quét trang sách in',
                 text: 'Chọn Quét sách rồi bấm Cho phép camera. Đặt sách phẳng dưới ánh sáng đều, hướng camera vào đúng trang hoặc marker và giữ trọn hình trong khung. Khi nội dung hiện lên, giữ camera hướng về trang để tiếp tục tương tác.',
             },
+            {
+                title: 'Mở và lưu sách đọc ngoại tuyến trên điện thoại',
+                text: 'Quét mã QR hoặc mở ứng dụng Bookaria trên điện thoại để khám phá sách, quét QR bằng camera trong ứng dụng và lưu sách đọc khi không có mạng. Bạn có thể thêm trực tiếp ra màn hình chính mà không cần App Store hay CH Play.',
+            },
         ],
     },
 ] as const;

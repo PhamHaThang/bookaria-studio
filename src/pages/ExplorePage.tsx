@@ -23,6 +23,7 @@ import { Input } from '@/shared/ui/primitives/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/popover';
 import { SearchActivity } from '@/shared/ui/SearchActivity';
 import { discoveryApi } from '../features/discovery';
+import { OpenAppCard } from '../features/discovery/OpenAppCard';
 import { PublicBooks, PublicBooksSkeleton } from '../features/discovery/PublicBooks';
 import { readDiscoverySearch, updateDiscoverySearch } from '../features/discovery/search';
 import { errorMessage } from '../shared/api/errors';
@@ -48,6 +49,9 @@ export function ExplorePage() {
                 </p>
             </header>
             <ExploreBooks />
+            <section aria-labelledby="explore-app-heading" className="mt-12 sm:mt-16">
+                <OpenAppCard headingId="explore-app-heading" />
+            </section>
         </>
     );
 }

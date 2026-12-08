@@ -22,7 +22,7 @@ const questions = [
     {
         id: 'ar',
         question: 'Xem AR trên điện thoại có cần cài ứng dụng không?',
-        answer: 'Bạn xem AR trực tiếp trong trình duyệt trên điện thoại. Mở liên kết sách, chọn Quét sách và cho phép dùng camera, rồi hướng camera vào trang sách hoặc marker đã được thiết lập để xem nội dung AR.',
+        answer: 'Bạn xem AR trực tiếp trong trình duyệt trên điện thoại. Mở liên kết sách, chọn Quét sách và cho phép dùng camera, rồi hướng camera vào trang sách hoặc marker để xem nội dung AR. Bạn cũng có thể thêm Bookaria ra màn hình chính để mở nhanh và lưu đọc ngoại tuyến.',
     },
     {
         id: 'screen-reading',
