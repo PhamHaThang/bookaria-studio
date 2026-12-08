@@ -124,14 +124,14 @@ export function ModelThumbnailField({
                 </div>
                 <fieldset
                     aria-label="Thao tác ảnh bìa mô hình"
-                    className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-xl border border-border bg-surface p-3"
+                    className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 rounded-xl border border-border bg-surface p-2.5"
                 >
                     {src ? (
                         <Button
                             variant="plain"
                             onClick={() => setPreviewOpen(true)}
                             aria-label="Xem phóng to ảnh bìa mô hình"
-                            className="group/thumb relative size-[76px] cursor-zoom-in overflow-hidden rounded-lg border border-border bg-muted"
+                            className="group/thumb relative size-16 cursor-zoom-in overflow-hidden rounded-lg border border-border bg-muted"
                         >
                             <img
                                 src={src}
@@ -147,39 +147,39 @@ export function ModelThumbnailField({
                         </Button>
                     ) : (
                         <div
-                            className="grid size-[76px] place-items-center rounded-lg border border-border border-dashed bg-muted text-muted-foreground"
+                            className="grid size-16 place-items-center rounded-lg border border-border border-dashed bg-muted text-muted-foreground"
                             aria-hidden="true"
                         >
                             <Box className="size-6" />
                         </div>
                     )}
-                    <div className="grid min-w-0 gap-2">
-                        <div className="-ml-0.5 flex flex-wrap items-center gap-x-1 gap-y-1.5">
+                    <div className="grid min-w-0 gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1">
                             <Button
                                 size="xs"
                                 variant="secondary"
-                                className="h-8 gap-1.5 px-2 data-[captured=true]:bg-success data-[captured=true]:text-success-foreground data-[captured=true]:hover:not-disabled:bg-success motion-safe:transition-[scale,background-color,color] motion-safe:active:scale-[0.97]"
+                                className="h-7 gap-1 whitespace-nowrap px-2 data-[captured=true]:bg-success data-[captured=true]:text-success-foreground data-[captured=true]:hover:not-disabled:bg-success motion-safe:transition-[scale,background-color,color] motion-safe:active:scale-[0.97]"
                                 data-captured={captureConfirmed}
                                 title="Chụp góc nhìn hiện tại"
                                 disabled={disabled}
                                 onClick={handleCapture}
                             >
                                 {captureConfirmed ? (
-                                    <Check className="size-4" aria-hidden="true" />
+                                    <Check className="size-3.5" aria-hidden="true" />
                                 ) : (
-                                    <Camera className="size-4" aria-hidden="true" />
+                                    <Camera className="size-3.5" aria-hidden="true" />
                                 )}
                                 Chụp góc
                             </Button>
                             <Button
                                 size="xs"
                                 variant="ghost"
-                                className="h-8 gap-1.5 px-2"
+                                className="h-7 gap-1 whitespace-nowrap px-2"
                                 disabled={disabled}
                                 onClick={() => fileInput.current?.click()}
                             >
-                                <ImagePlus className="size-4" aria-hidden="true" />
-                                Chọn ảnh…
+                                <ImagePlus className="size-3.5" aria-hidden="true" />
+                                Chọn ảnh
                             </Button>
                         </div>
                         <p className="m-0 text-muted-foreground text-xs leading-4">{hintText}</p>
