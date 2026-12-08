@@ -72,7 +72,7 @@ export function PublicHeader() {
             transition={transition.reveal}
             className="site-header sticky top-0 z-20 w-full bg-background"
         >
-            <div className="mx-auto flex min-h-18 max-w-[1328px] items-center gap-2 px-4 sm:gap-3 sm:px-8 lg:gap-4 xl:gap-6">
+            <div className="mx-auto flex min-h-18 max-w-[1328px] items-center gap-1 px-2.5 sm:gap-3 sm:px-8 lg:gap-4 xl:gap-6 min-[360px]:gap-2 min-[360px]:px-3 min-[420px]:px-4">
                 <div className="flex min-w-0 items-center gap-2 justify-self-start">
                     <Link
                         to="/"
@@ -81,11 +81,11 @@ export function PublicHeader() {
                             'inline-flex min-h-11 min-w-12 shrink-0 items-center rounded-md',
                         )}
                     >
-                        <BookariaLogo className="w-24 sm:w-36 min-[360px]:w-32" />
+                        <BookariaLogo className="w-20 sm:w-36 min-[360px]:w-24 min-[420px]:w-32" />
                     </Link>
                 </div>
                 <PublicHeaderNavigation links={destinations} activePath={activePath} />
-                <div className="ml-auto flex min-w-0 items-center justify-end gap-1.5 sm:gap-3 min-[360px]:gap-2 [&_[data-slot=button]]:whitespace-nowrap">
+                <div className="ml-auto flex min-w-0 items-center justify-end gap-0.5 sm:gap-3 min-[360px]:gap-1 min-[420px]:gap-2 [&_[data-slot=button]]:whitespace-nowrap">
                     {signedIn ? (
                         <HeaderAccountActions variant="compact" showStudio showOpenApp />
                     ) : (

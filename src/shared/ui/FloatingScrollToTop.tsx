@@ -2,6 +2,7 @@ import { useMotionTokens, useShouldReduceMotion } from '@animate-ui/react/utils/
 import { ArrowUp } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
+import { cn } from '@/shared/lib/cn';
 import { Button } from './primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from './primitives/tooltip';
 
@@ -136,10 +137,14 @@ function ScrollToTopButton() {
 }
 
 /** Floating back-to-top button shown in the bottom-right corner after scrolling down. */
-export function FloatingScrollToTop() {
+export function FloatingScrollToTop({ liftOnMobile = false }: { liftOnMobile?: boolean } = {}) {
     const reduceMotion = useShouldReduceMotion();
     const { transition } = useMotionTokens();
     const [visible, setVisible] = useState(() => window.scrollY > SCROLL_TOP_THRESHOLD);
+    const positionClass = cn(
+        'fixed right-6 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-30',
+        liftOnMobile && 'max-sm:right-4 max-sm:bottom-[calc(5rem+env(safe-area-inset-bottom))]',
+    );
 
     useEffect(() => {
         const update = () => setVisible(window.scrollY > SCROLL_TOP_THRESHOLD);
@@ -155,10 +160,7 @@ export function FloatingScrollToTop() {
 
     if (reduceMotion) {
         return visible ? (
-            <div
-                data-slot="floating-scroll-to-top"
-                className="fixed right-6 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-30"
-            >
+            <div data-slot="floating-scroll-to-top" className={positionClass}>
                 <ScrollToTopButton />
             </div>
         ) : null;
@@ -170,7 +172,7 @@ export function FloatingScrollToTop() {
                 <motion.div
                     key="floating-scroll-to-top"
                     data-slot="floating-scroll-to-top"
-                    className="fixed right-6 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-30"
+                    className={positionClass}
                     initial={{ opacity: 0, scale: 0.85, y: 8 }}
                     animate={{ opacity: 1, scale: 1, y: 0, pointerEvents: 'auto' }}
                     exit={{ opacity: 0, scale: 0.85, y: 8, pointerEvents: 'none' }}

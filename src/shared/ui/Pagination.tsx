@@ -79,20 +79,20 @@ export function Pagination({
                 className,
             )}
         >
-            <PaginationContent className="m-0 flex-wrap gap-1 p-0 sm:gap-1.5">
+            <PaginationContent className="m-0 flex-nowrap items-center justify-center gap-1 p-0 sm:flex-wrap sm:gap-1.5">
                 {/* 1. Nút Về trang đầu tiên (<<) */}
                 <PaginationItem>
                     <Button
                         type="button"
                         variant="secondary"
                         size="sm"
-                        className="h-9 w-9 p-0 shadow-xs"
+                        className="size-9 shrink-0 p-0 shadow-xs"
                         aria-label="Về trang đầu tiên"
                         title="Về trang đầu tiên (Trang 1)"
                         disabled={busy || page <= 1}
                         onClick={() => onPage(1)}
                     >
-                        <ChevronsLeft className="h-4 w-4" data-icon="inline-start" />
+                        <ChevronsLeft aria-hidden="true" className="size-4" />
                         <span className="sr-only">Trang đầu</span>
                     </Button>
                 </PaginationItem>
@@ -103,22 +103,32 @@ export function Pagination({
                         type="button"
                         variant="secondary"
                         size="sm"
-                        className="h-9 w-9 p-0 shadow-xs"
+                        className="size-9 shrink-0 p-0 shadow-xs"
                         aria-label="Trang trước"
                         title={`Trang trước (Trang ${Math.max(1, page - 1)})`}
                         disabled={busy || page <= 1}
                         onClick={() => onPage(page - 1)}
                     >
-                        <ChevronLeft className="h-4 w-4" data-icon="inline-start" />
+                        <ChevronLeft aria-hidden="true" className="size-4" />
                         <span className="sr-only">Trang trước</span>
                     </Button>
                 </PaginationItem>
 
-                {/* 3. Danh sách các trang số & dấu ba chấm */}
+                {/* Mobile: chỉ báo trang gọn trên 1 dòng để không bị xuống hàng */}
+                <PaginationItem className="sm:hidden">
+                    <span
+                        aria-current="page"
+                        className="inline-flex h-9 min-w-22 select-none items-center justify-center whitespace-nowrap px-2 font-medium text-foreground text-xs tabular-nums"
+                    >
+                        Trang {page} / {totalPages}
+                    </span>
+                </PaginationItem>
+
+                {/* 3. Desktop: Danh sách các trang số & dấu ba chấm */}
                 {pageItems.map((item) => {
                     if (item === 'ellipsis-start' || item === 'ellipsis-end') {
                         return (
-                            <PaginationItem key={item}>
+                            <PaginationItem key={item} className="hidden sm:list-item">
                                 <span
                                     className="flex h-9 min-w-8 select-none items-center justify-center font-bold text-muted-foreground text-sm tracking-widest"
                                     aria-hidden="true"
@@ -132,7 +142,7 @@ export function Pagination({
                     const isCurrent = item === page;
 
                     return (
-                        <PaginationItem key={item}>
+                        <PaginationItem key={item} className="hidden sm:list-item">
                             <Button
                                 type="button"
                                 variant={isCurrent ? 'default' : 'secondary'}
@@ -160,13 +170,13 @@ export function Pagination({
                         type="button"
                         variant="secondary"
                         size="sm"
-                        className="h-9 w-9 p-0 shadow-xs"
+                        className="size-9 shrink-0 p-0 shadow-xs"
                         aria-label="Trang sau"
                         title={`Trang sau (Trang ${Math.min(totalPages, page + 1)})`}
                         disabled={busy || page >= totalPages}
                         onClick={() => onPage(page + 1)}
                     >
-                        <ChevronRight className="h-4 w-4" data-icon="inline-end" />
+                        <ChevronRight aria-hidden="true" className="size-4" />
                         <span className="sr-only">Trang sau</span>
                     </Button>
                 </PaginationItem>
@@ -177,13 +187,13 @@ export function Pagination({
                         type="button"
                         variant="secondary"
                         size="sm"
-                        className="h-9 w-9 p-0 shadow-xs"
+                        className="size-9 shrink-0 p-0 shadow-xs"
                         aria-label="Đến trang cuối cùng"
                         title={`Đến trang cuối cùng (Trang ${totalPages})`}
                         disabled={busy || page >= totalPages}
                         onClick={() => onPage(totalPages)}
                     >
-                        <ChevronsRight className="h-4 w-4" data-icon="inline-end" />
+                        <ChevronsRight aria-hidden="true" className="size-4" />
                         <span className="sr-only">Trang cuối</span>
                     </Button>
                 </PaginationItem>

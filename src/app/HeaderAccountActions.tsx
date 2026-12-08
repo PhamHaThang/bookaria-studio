@@ -138,7 +138,7 @@ function SignedInActions({
     if (variant === 'menu') return accountMenuItems;
 
     return (
-        <div className="header-account-actions flex items-center gap-1.5 sm:gap-3 min-[360px]:gap-2">
+        <div className="header-account-actions flex items-center gap-0.5 sm:gap-3 min-[360px]:gap-1 min-[420px]:gap-2">
             <NotificationsPopover
                 userId={user.id}
                 open={panel === 'notifications'}
@@ -282,7 +282,7 @@ export function HeaderAccountActions({
         ) : null;
 
     return account ? (
-        <div className="flex items-center gap-1.5 sm:gap-3 min-[360px]:gap-2">
+        <div className="flex items-center gap-0.5 sm:gap-3 min-[360px]:gap-1 min-[420px]:gap-2">
             {showStudio && (
                 <Button
                     asChild

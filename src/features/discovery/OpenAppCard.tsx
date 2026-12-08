@@ -38,8 +38,8 @@ export function OpenAppCard({
                         Khám phá sách 3D, quét AR và lưu đọc ngoại tuyến. Có thể thêm trực tiếp ra
                         màn hình chính mà không cần App Store hay CH Play.
                     </p>
-                    <div className="mt-5 flex w-full flex-wrap items-center gap-2.5">
-                        <Button size="sm" asChild className="max-sm:flex-1">
+                    <div className="mt-5 flex w-full flex-col gap-2.5 min-[420px]:flex-row min-[420px]:flex-wrap min-[420px]:items-center">
+                        <Button size="sm" asChild className="whitespace-nowrap max-[419px]:w-full">
                             <a href={url} target="_blank" rel="noopener noreferrer">
                                 Mở ứng dụng
                                 <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
@@ -49,7 +49,7 @@ export function OpenAppCard({
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="max-sm:flex-1"
+                            className="whitespace-nowrap max-[419px]:w-full"
                             onClick={() => void copyLink()}
                         >
                             {copied ? (

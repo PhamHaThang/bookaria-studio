@@ -189,6 +189,7 @@ function RouterLayout() {
         matchPath('/books/:bookId/edit', pathname) ||
             matchPath('/books/:bookId/pages/:pageId', pathname),
     );
+    const inStudio = matches.some(({ id }) => id === 'studio-pages') && !inEditor;
     const showSiteLayout = matches.some(
         ({ id }) =>
             id === 'public-pages' ||
@@ -206,7 +207,7 @@ function RouterLayout() {
             <LoadingBoundary fullScreen editor={inEditor}>
                 {showSiteLayout ? <SiteLayout /> : <Outlet />}
             </LoadingBoundary>
-            {!inEditor && <FloatingScrollToTop />}
+            {!inEditor && <FloatingScrollToTop liftOnMobile={inStudio} />}
             <AuthDialog />
         </>
     );
