@@ -24,6 +24,13 @@ export function AssetThumbnail({
         asset.thumbnailUrl &&
         /\/derived\/v\d+\/[a-f0-9]{64}\/thumbnail\.jpg(?:[?#]|$)/i.test(asset.thumbnailUrl);
     const url = legacySquare ? originalImage : asset.thumbnailUrl || originalImage;
+    const isFullBleedModel =
+        asset.type === 'MODEL' &&
+        (Boolean(asset.meta?.sketchfabUid) ||
+            Boolean(
+                asset.sourceUrl &&
+                    /(?:^|\/\/)(?:[^/]+\.)?sketchfab\.com(?:\/|$)/i.test(asset.sourceUrl),
+            ));
     return (
         <span
             className={cn(
@@ -50,7 +57,11 @@ export function AssetThumbnail({
                         decoding="async"
                         className={cn(
                             'size-full min-h-0 min-w-0',
-                            variant === 'card' ? 'object-contain p-2' : 'object-cover',
+                            variant === 'card'
+                                ? isFullBleedModel
+                                    ? 'object-cover'
+                                    : 'object-contain p-2'
+                                : 'object-cover',
                             asset.status === 'PROCESSING' && 'opacity-75',
                         )}
                         onError={() => setFailedUrl(url)}

@@ -26,6 +26,7 @@ import {
     LibraryAssetEditModal,
     libraryKeys,
     readLibrarySearch,
+    SketchfabImportModal,
 } from '@/features/admin';
 import { libraryApi } from '@/features/admin/library-ui';
 import { AdminPager, AdminReload } from '@/features/admin/ui';
@@ -99,7 +100,11 @@ function AdminLibraryItem(props: AdminLibraryItemProps) {
                             title="Xem chi tiết tài nguyên"
                         >
                             <div className={thumbnailClass}>
-                                <AssetThumbnail asset={actions.asset} variant="compact" />
+                                <AssetThumbnail
+                                    asset={actions.asset}
+                                    variant="compact"
+                                    className="size-full rounded-none"
+                                />
                             </div>
                             {/* Chấm trạng thái nhỏ */}
                             <span
@@ -302,7 +307,7 @@ function AdminLibraryItem(props: AdminLibraryItemProps) {
     );
 }
 
-type ModalType = 'none' | 'create' | 'upload' | 'detail' | 'edit' | 'delete';
+type ModalType = 'none' | 'create' | 'upload' | 'sketchfab' | 'detail' | 'edit' | 'delete';
 
 export function AdminLibraryPage() {
     const { user } = useAuth();
@@ -405,8 +410,8 @@ export function AdminLibraryPage() {
     return (
         <div className="mx-auto max-w-6xl space-y-6 p-6">
             {/* Header: Tiêu đề & Nút Thêm mới */}
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div className="min-w-0">
                     <h1 className="font-semibold text-2xl text-foreground tracking-tight">
                         Thư viện dùng chung
                     </h1>
@@ -415,10 +420,20 @@ export function AdminLibraryPage() {
                         sách AR.
                     </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:flex-nowrap">
                     <Button
                         type="button"
                         variant="outline"
+                        className="whitespace-nowrap"
+                        onClick={() => setModalState({ type: 'sketchfab' })}
+                    >
+                        <Box data-icon="inline-start" aria-hidden="true" />
+                        Nhập từ Sketchfab
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="whitespace-nowrap"
                         onClick={() => setModalState({ type: 'upload' })}
                     >
                         <Upload data-icon="inline-start" aria-hidden="true" />
@@ -427,7 +442,7 @@ export function AdminLibraryPage() {
                     <Button
                         type="button"
                         onClick={() => setModalState({ type: 'create' })}
-                        className="gap-2"
+                        className="gap-2 whitespace-nowrap"
                     >
                         <Plus className="h-4 w-4" data-icon="inline-start" />
                         Thêm tài nguyên
@@ -619,6 +634,19 @@ export function AdminLibraryPage() {
                     onClose={closeModal}
                     onSuccess={() => void list.refetch()}
                     onUploadQueued={(asset) =>
+                        setQueuedUploads((assets) =>
+                            assets.some(({ id }) => id === asset.id) ? assets : [asset, ...assets],
+                        )
+                    }
+                />
+            )}
+
+            {/* Modal nhập mô hình 3D từ Sketchfab */}
+            {modalState.type === 'sketchfab' && (
+                <SketchfabImportModal
+                    isOpen
+                    onClose={closeModal}
+                    onImportQueued={(asset) =>
                         setQueuedUploads((assets) =>
                             assets.some(({ id }) => id === asset.id) ? assets : [asset, ...assets],
                         )

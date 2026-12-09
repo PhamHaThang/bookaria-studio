@@ -30,7 +30,6 @@ import { FilterBar } from '@/shared/ui/FilterBar';
 import { FormSelect } from '@/shared/ui/FormSelect';
 import { SearchFilter } from '@/shared/ui/LiveFilters';
 import { LoadMoreButton } from '@/shared/ui/LoadMoreButton';
-import { Checkbox } from '@/shared/ui/primitives/checkbox';
 import {
     Empty,
     EmptyContent,
@@ -142,19 +141,24 @@ function AssetFilters({
                     </Field>
                 )}
                 {query.type === 'MODEL' && (
-                    <Field orientation="horizontal" className="w-auto shrink-0 gap-2">
-                        <Checkbox
-                            id="asset-has-animation"
-                            name="hasAnimation"
-                            checked={query.hasAnimation === true}
-                            onCheckedChange={(checked) =>
-                                apply({ hasAnimation: checked === true ? 'true' : undefined })
-                            }
-                        />
-                        <FieldLabel htmlFor="asset-has-animation" className="whitespace-nowrap">
-                            Có hoạt ảnh
-                        </FieldLabel>
-                    </Field>
+                    <Button
+                        id="asset-has-animation"
+                        type="button"
+                        variant={query.hasAnimation === true ? 'default' : 'outline'}
+                        aria-pressed={query.hasAnimation === true}
+                        onClick={() =>
+                            apply({
+                                hasAnimation: query.hasAnimation === true ? undefined : 'true',
+                            })
+                        }
+                        className={cn(
+                            'h-[var(--control-height)] min-h-[var(--control-height)] shrink-0 whitespace-nowrap px-4',
+                            query.hasAnimation !== true &&
+                                'border-input bg-surface hover:not-disabled:border-[var(--border-input-hover)]',
+                        )}
+                    >
+                        Có hoạt ảnh
+                    </Button>
                 )}
                 {filtered && (
                     <Button

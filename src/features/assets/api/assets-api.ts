@@ -2,6 +2,11 @@ import { type AxiosInstance, isAxiosError } from 'axios';
 import type { z } from 'zod';
 import { ContractError, expectStatus, readData, readPage } from '../../../shared/api/contract';
 import {
+    ImportSketchfabModelBodySchema,
+    SketchfabSearchQuerySchema,
+    SketchfabSearchResultSchema,
+} from '../../../shared/contracts/api/admin.schema';
+import {
     AssetCategoryListSchema,
     CompleteAssetBodySchema,
     CompleteAssetProcessingSchema,
@@ -119,6 +124,40 @@ export function createAssetsApi(http: AxiosInstance) {
         },
         async remove(id: string) {
             expectStatus(await http.delete(`/assets/${IdSchema.parse(id)}`), 204);
+        },
+        async searchSketchfab(
+            input: Omit<z.input<typeof SketchfabSearchQuerySchema>, 'animated'> & {
+                animated?: boolean | string;
+            },
+            signal?: AbortSignal,
+        ) {
+            const params = {
+                ...input,
+                ...(input.animated !== undefined ? { animated: String(input.animated) } : {}),
+            };
+            const parsed = SketchfabSearchQuerySchema.parse(params);
+            const res = await http.get('/assets/sketchfab/search', {
+                params: {
+                    ...parsed,
+                    ...(parsed.animated !== undefined ? { animated: String(parsed.animated) } : {}),
+                },
+                signal,
+                timeout: 20_000,
+            });
+            expectStatus(res, 200);
+            return readData(res, SketchfabSearchResultSchema);
+        },
+        async importSketchfab(
+            input: z.input<typeof ImportSketchfabModelBodySchema>,
+            signal?: AbortSignal,
+        ) {
+            const res = await http.post(
+                '/assets/sketchfab/assets',
+                ImportSketchfabModelBodySchema.parse(input),
+                { signal, timeout: 120_000 },
+            );
+            expectStatus(res, 202);
+            return readData(res, CompleteAssetProcessingSchema);
         },
         async signature(body: z.input<typeof UploadSignatureBodySchema>, signal?: AbortSignal) {
             return readData(

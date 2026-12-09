@@ -6,14 +6,18 @@ import {
     CreateCategoryBodySchema,
     CreateLibraryAssetBodySchema,
     ImportBookariaMarkerBodySchema,
+    ImportSketchfabModelBodySchema,
     LibraryAssetsQuerySchema,
     MarkerTestResultSchema,
     MarkerUploadBodySchema,
     MarkerUploadResultSchema,
+    SketchfabSearchQuerySchema,
+    SketchfabSearchResultSchema,
     UpdateBookariaMarkerBodySchema,
     UpdateCategoryBodySchema,
     UpdateLibraryAssetBodySchema,
 } from '../../shared/contracts/api/admin.schema';
+import { CompleteAssetProcessingSchema } from '../../shared/contracts/api/assets.schema';
 import { IdSchema, PaginationQuerySchema } from '../../shared/contracts/common.schema';
 import {
     AssetCategorySchema,
@@ -96,6 +100,40 @@ export function createAdminLibraryApi(http: AxiosInstance) {
         },
         async remove(id: string) {
             expectStatus(await http.delete(`/admin/library/assets/${IdSchema.parse(id)}`), 204);
+        },
+        async searchSketchfab(
+            input: Omit<z.input<typeof SketchfabSearchQuerySchema>, 'animated'> & {
+                animated?: boolean | string;
+            },
+            signal?: AbortSignal,
+        ) {
+            const params = {
+                ...input,
+                ...(input.animated !== undefined ? { animated: String(input.animated) } : {}),
+            };
+            const parsed = SketchfabSearchQuerySchema.parse(params);
+            const res = await http.get('/admin/library/sketchfab/search', {
+                params: {
+                    ...parsed,
+                    ...(parsed.animated !== undefined ? { animated: String(parsed.animated) } : {}),
+                },
+                signal,
+                timeout: 20_000,
+            });
+            expectStatus(res, 200);
+            return readData(res, SketchfabSearchResultSchema);
+        },
+        async importSketchfab(
+            input: z.input<typeof ImportSketchfabModelBodySchema>,
+            signal?: AbortSignal,
+        ) {
+            const res = await http.post(
+                '/admin/library/sketchfab/assets',
+                ImportSketchfabModelBodySchema.parse(input),
+                { signal, timeout: 120_000 },
+            );
+            expectStatus(res, 202);
+            return readData(res, CompleteAssetProcessingSchema);
         },
         async createCategory(input: z.input<typeof CreateCategoryBodySchema>) {
             const res = await http.post(

@@ -312,3 +312,73 @@ test('marker testing sends the original binary file with cancellation and valida
     await assert.rejects(() => api.testMarker(file, controller.signal, () => {}), axios.isCancel);
     assert.equal(calls.length, beforeCancel);
 });
+
+test('sketchfab search and import validate params, status 202 and response schema', async () => {
+    const uid = '799f8c4511f84fab8c3f12887f7e6b36';
+    const calls = [];
+    let status = 200;
+    let payload = {
+        configured: true,
+        results: [
+            {
+                uid,
+                name: 'Low Poly T-Rex',
+                authorName: 'Dino Studio',
+                authorUrl: 'https://sketchfab.com/dinostudio',
+                viewerUrl: `https://sketchfab.com/3d-models/t-rex-${uid}`,
+                embedUrl: `https://sketchfab.com/models/${uid}/embed`,
+                thumbnailUrl: 'https://media.sketchfab.com/t-rex.jpg',
+                license: 'CC-BY-4.0',
+                licenseLabel: 'CC Attribution',
+                faceCount: 12000,
+                vertexCount: 6400,
+                animationCount: 1,
+                tags: ['dinosaur'],
+                glbBytes: 2_000_000,
+                isStaffPicked: false,
+            },
+        ],
+        nextCursor: 'next-1',
+        previousCursor: null,
+    };
+    const api = createAdminLibraryApi(
+        axios.create({
+            adapter: async (config) => {
+                calls.push(config);
+                return response(config, { data: payload }, status);
+            },
+        }),
+    );
+
+    const searched = await api.searchSketchfab({
+        q: 'dinosaur',
+        animated: true,
+        sortBy: 'likeCount',
+        maxFaces: 50_000,
+    });
+    assert.equal(calls[0].url, '/admin/library/sketchfab/search');
+    assert.equal(calls[0].params.animated, 'true');
+    assert.equal(calls[0].params.sortBy, 'likeCount');
+    assert.equal(searched.results[0].uid, uid);
+
+    status = 202;
+    payload = {
+        asset: { id, type: 'MODEL', status: 'PROCESSING', sizeBytes: 2_000_000 },
+        jobId: other,
+        libraryRequested: true,
+    };
+    const imported = await api.importSketchfab({
+        uid,
+        name: 'Khủng long 3D',
+        authorName: 'Dino Studio',
+        license: 'CC-BY-4.0',
+        tags: ['khủng long'],
+    });
+    assert.equal(calls[1].url, '/admin/library/sketchfab/assets');
+    assert.equal(calls[1].method, 'post');
+    assert.equal(imported.jobId, other);
+    assert.equal(imported.libraryRequested, true);
+
+    await assert.rejects(() => api.importSketchfab({ uid: 'not-a-valid-uid' }));
+    assert.equal(calls.length, 2);
+});

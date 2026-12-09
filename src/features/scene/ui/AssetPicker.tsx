@@ -1,12 +1,12 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Box, Check, Info, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { Box, Check, Download, Info, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { SketchfabImportModal } from '@/features/admin/components/SketchfabImportModal';
 import { cn } from '@/shared/lib/cn';
 import { FormSelect } from '@/shared/ui/FormSelect';
 import { Badge } from '@/shared/ui/primitives/badge';
 import { Button } from '@/shared/ui/primitives/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/shared/ui/primitives/card';
-import { Checkbox } from '@/shared/ui/primitives/checkbox';
 import { Dialog, DialogContent, DialogTitle } from '@/shared/ui/primitives/dialog';
 import {
     Empty,
@@ -86,6 +86,7 @@ export function AssetPicker({
         );
     const [busy, setBusy] = useState(false),
         [uploadBusy, setUploadBusy] = useState(false),
+        [sketchfabOpen, setSketchfabOpen] = useState(false),
         [error, setError] = useState<string | null>(null);
     const controller = useRef<AbortController | null>(null),
         backFocus = useRef<HTMLElement | null>(null),
@@ -96,7 +97,7 @@ export function AssetPicker({
         scrollPosition = useRef(0),
         scrollFilter = useRef('');
     const pendingSearch = search.trim() !== query;
-    const blocked = busy || uploadBusy || Boolean(removing);
+    const blocked = busy || uploadBusy || Boolean(removing) || sketchfabOpen;
     useEffect(() => () => controller.current?.abort(), []);
     useEffect(() => {
         if (mode === 'upload' || preview) header.current?.focus();
@@ -213,8 +214,8 @@ export function AssetPicker({
                 : `Thư viện ${assetTypeLabels[type].toLowerCase()}`;
     const content = (
         <>
-            <div className="sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-4 bg-surface py-3">
-                <Field className="min-w-56 max-w-96 flex-1">
+            <div className="sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-3 bg-surface py-3">
+                <Field className="min-w-52 max-w-80 flex-1">
                     <FieldLabel htmlFor="scene-asset-search" className="sr-only">
                         Tìm tài nguyên
                     </FieldLabel>
@@ -236,7 +237,7 @@ export function AssetPicker({
                     />
                 </Field>
                 {scope === 'library' && (
-                    <Field className="w-60 shrink-0">
+                    <Field className="w-52 shrink-0">
                         <FieldLabel className="sr-only" htmlFor="scene-asset-category">
                             Danh mục
                         </FieldLabel>
@@ -258,28 +259,28 @@ export function AssetPicker({
                         />
                     </Field>
                 )}
-                <div className="ml-auto flex shrink-0 items-center gap-4">
-                    {type === 'MODEL' && (
-                        <Field orientation="horizontal">
-                            <Checkbox
-                                id="scene-asset-animation"
-                                checked={hasAnimation}
-                                disabled={blocked}
-                                onCheckedChange={(checked) => {
-                                    setHasAnimation(checked === true);
-                                }}
-                            />
-                            <FieldLabel
-                                className="flex items-center gap-2"
-                                htmlFor="scene-asset-animation"
-                            >
-                                Có animation
-                            </FieldLabel>
-                        </Field>
-                    )}
+                {type === 'MODEL' && (
+                    <Button
+                        id="scene-asset-animation"
+                        type="button"
+                        variant={hasAnimation ? 'default' : 'outline'}
+                        aria-pressed={hasAnimation}
+                        disabled={blocked}
+                        onClick={() => setHasAnimation((prev) => !prev)}
+                        className={cn(
+                            'h-[var(--control-height)] min-h-[var(--control-height)] shrink-0 whitespace-nowrap px-4',
+                            !hasAnimation &&
+                                'border-input bg-surface hover:not-disabled:border-[var(--border-input-hover)]',
+                        )}
+                    >
+                        Có animation
+                    </Button>
+                )}
+                <div className="ml-auto flex shrink-0 items-center gap-2.5">
                     <Button
                         variant="ghost"
                         size="icon"
+                        className="size-[var(--control-height)]"
                         aria-label="Làm mới thư viện"
                         disabled={blocked || list.isFetching}
                         onClick={() => void list.refetch()}
@@ -297,10 +298,23 @@ export function AssetPicker({
                             }}
                         />
                     )}
+                    {type === 'MODEL' && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="h-[var(--control-height)] min-h-[var(--control-height)] shrink-0 whitespace-nowrap border-input bg-surface hover:not-disabled:border-[var(--border-input-hover)]"
+                            disabled={blocked}
+                            onClick={() => setSketchfabOpen(true)}
+                            aria-haspopup="dialog"
+                        >
+                            <Download data-icon="inline-start" aria-hidden="true" />
+                            Nhập từ Sketchfab
+                        </Button>
+                    )}
                     {scope === 'mine' && (
                         <Button
                             variant="default"
-                            className="shrink-0"
+                            className="h-[var(--control-height)] min-h-[var(--control-height)] shrink-0 whitespace-nowrap"
                             disabled={blocked}
                             title={importHint[type]}
                             onClick={openUpload}
@@ -872,7 +886,19 @@ export function AssetPicker({
                         setError(null);
                     }}
                 />
-            )}{' '}
+            )}
+            {sketchfabOpen && (
+                <SketchfabImportModal
+                    isOpen
+                    mode="personal"
+                    onClose={() => setSketchfabOpen(false)}
+                    onImportQueued={() => {
+                        changeScope('mine');
+                        clearSearch();
+                        setError(null);
+                    }}
+                />
+            )}
         </>
     );
 }

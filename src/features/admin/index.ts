@@ -20,6 +20,7 @@ export * from './components/LibraryAssetDetailModal';
 export * from './components/LibraryAssetEditModal';
 export * from './components/MarkerDetailModal';
 export * from './components/MarkerToggleModal';
+export * from './components/SketchfabImportModal';
 export * from './components/UserCreateModal';
 export * from './components/UserDetailModal';
 export * from './components/UserLockModal';

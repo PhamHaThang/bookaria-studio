@@ -1,5 +1,7 @@
-import { Box, Plus } from 'lucide-react';
+import { Box, Download, Plus } from 'lucide-react';
+import { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { SketchfabImportModal } from '@/features/admin/components/SketchfabImportModal';
 import { libraryAssetLocation } from '@/features/assets/model/search';
 import { AssetCatalog } from '@/features/assets/ui/AssetCatalog';
 import { NarrationGenerator } from '@/features/assets/ui/NarrationGenerator';
@@ -10,6 +12,7 @@ import { StudioPageHeader } from '@/shared/ui/StudioPageHeader';
 export function AssetsPage() {
     const [params, setParams] = useSearchParams();
     const { user } = useAuth();
+    const [sketchfabOpen, setSketchfabOpen] = useState(false);
     if (params.get('scope') === 'library')
         return <Navigate to={libraryAssetLocation(params)} replace />;
     return (
@@ -23,6 +26,15 @@ export function AssetsPage() {
                             key={user?.id}
                             onSaved={() => setParams({ type: 'AUDIO' }, { replace: true })}
                         />
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setSketchfabOpen(true)}
+                            aria-haspopup="dialog"
+                        >
+                            <Download data-icon="inline-start" aria-hidden="true" />
+                            Nhập từ Sketchfab
+                        </Button>
                         <Button variant="outline" asChild>
                             <Link
                                 to={{ pathname: '/assets/generate-3d', search: params.toString() }}
@@ -45,6 +57,14 @@ export function AssetsPage() {
                 }
             />
             <AssetCatalog scope="mine" />
+            {sketchfabOpen && (
+                <SketchfabImportModal
+                    isOpen
+                    mode="personal"
+                    onClose={() => setSketchfabOpen(false)}
+                    onImportQueued={() => setParams({ type: 'MODEL' }, { replace: true })}
+                />
+            )}
         </>
     );
 }
