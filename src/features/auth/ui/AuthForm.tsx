@@ -5,16 +5,11 @@ import { validateNewPassword } from '@/features/auth/model/form';
 import { auth, useAuth } from '@/features/auth/model/session';
 import { Feedback } from '@/shared/ui/Feedback';
 import { PasswordInput } from '@/shared/ui/PasswordInput';
+import { PasswordStrengthMeter } from '@/shared/ui/PasswordStrengthMeter';
 import { Button } from '@/shared/ui/primitives/button';
 import { Checkbox } from '@/shared/ui/primitives/checkbox';
 import { DialogDescription, DialogHeader, DialogTitle } from '@/shared/ui/primitives/dialog';
-import {
-    Field,
-    FieldDescription,
-    FieldError,
-    FieldGroup,
-    FieldLabel,
-} from '@/shared/ui/primitives/field';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
 import { Input } from '@/shared/ui/primitives/input';
 import { Spinner } from '@/shared/ui/primitives/spinner';
 import { AuthDialogLink } from './AuthDialogLink';
@@ -42,6 +37,7 @@ export function AuthForm({
     const token = params.get('token') || '';
     const [success, setSuccess] = useState<string | null>(null);
     const [fieldIssue, setFieldIssue] = useState<FieldIssue | null>(null);
+    const [passwordValue, setPasswordValue] = useState('');
     const navigate = useNavigate();
     const location = useLocation();
     const session = useAuth();
@@ -50,6 +46,10 @@ export function AuthForm({
     useEffect(() => {
         firstInput.current?.focus();
     }, []);
+    useEffect(() => {
+        void mode;
+        setPasswordValue('');
+    }, [mode]);
     const [title, description, action] = copy[mode];
     const newPassword = mode === 'register' || mode === 'reset';
     async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -207,25 +207,24 @@ export function AuthForm({
                                         minLength={newPassword ? 8 : 1}
                                         maxLength={72}
                                         required
+                                        onChange={(event) => {
+                                            if (newPassword) setPasswordValue(event.target.value);
+                                        }}
                                         aria-invalid={fieldIssue?.field === 'password' || undefined}
                                         aria-describedby={
                                             fieldIssue?.field === 'password'
-                                                ? 'auth-password-error'
+                                                ? newPassword
+                                                    ? 'auth-password-error auth-password-help'
+                                                    : 'auth-password-error'
                                                 : newPassword
                                                   ? 'auth-password-help'
                                                   : undefined
                                         }
                                     />
-                                    {fieldIssue?.field === 'password' ? (
+                                    {fieldIssue?.field === 'password' && (
                                         <FieldError id="auth-password-error">
                                             {fieldIssue.message}
                                         </FieldError>
-                                    ) : (
-                                        newPassword && (
-                                            <FieldDescription id="auth-password-help">
-                                                Mật khẩu phải có ít nhất 8 ký tự.
-                                            </FieldDescription>
-                                        )
                                     )}
                                 </Field>
                             )}
@@ -255,6 +254,10 @@ export function AuthForm({
                                             {fieldIssue.message}
                                         </FieldError>
                                     )}
+                                    <PasswordStrengthMeter
+                                        id="auth-password-help"
+                                        password={passwordValue}
+                                    />
                                 </Field>
                             )}
                             {mode === 'login' && (

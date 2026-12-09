@@ -5,6 +5,7 @@ import { errorMessage } from '@/shared/api/errors';
 import { Button } from '@/shared/ui/Button';
 import { Feedback } from '@/shared/ui/Feedback';
 import { PasswordInput } from '@/shared/ui/PasswordInput';
+import { PasswordStrengthMeter } from '@/shared/ui/PasswordStrengthMeter';
 import {
     Card,
     CardContent,
@@ -20,6 +21,7 @@ import { profileApi } from '../model/profile';
 export function PasswordForm({ onBusyChange }: { onBusyChange?: (busy: boolean) => void }) {
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
+    const [newPassword, setNewPassword] = useState('');
     const mutation = useMutation({
         mutationFn: profileApi.changePassword,
         onMutate: () => onBusyChange?.(true),
@@ -47,6 +49,7 @@ export function PasswordForm({ onBusyChange }: { onBusyChange?: (busy: boolean) 
                 newPassword: password,
             });
             form.reset();
+            setNewPassword('');
             setSuccess('Đã đổi mật khẩu. Các phiên đăng nhập khác đã được thu hồi.');
         } catch (cause) {
             setError(errorMessage(cause));
@@ -61,7 +64,7 @@ export function PasswordForm({ onBusyChange }: { onBusyChange?: (busy: boolean) 
                     </CardTitle>
                     <CardDescription id="new-password-help">
                         Nếu bạn đăng nhập bằng mật khẩu, hãy nhập mật khẩu hiện tại. Mật khẩu mới
-                        cần ít nhất 8 ký tự.
+                        cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -84,9 +87,11 @@ export function PasswordForm({ onBusyChange }: { onBusyChange?: (busy: boolean) 
                                     visibilityLabel="mật khẩu mới"
                                     name="newPassword"
                                     autoComplete="new-password"
-                                    aria-describedby="new-password-help"
+                                    aria-describedby="new-password-help new-password-strength"
                                     minLength={8}
+                                    maxLength={72}
                                     required
+                                    onChange={(event) => setNewPassword(event.target.value)}
                                 />
                             </Field>
                             <Field>
@@ -99,6 +104,10 @@ export function PasswordForm({ onBusyChange }: { onBusyChange?: (busy: boolean) 
                                     name="confirmation"
                                     autoComplete="new-password"
                                     required
+                                />
+                                <PasswordStrengthMeter
+                                    id="new-password-strength"
+                                    password={newPassword}
                                 />
                             </Field>
                         </FieldGroup>

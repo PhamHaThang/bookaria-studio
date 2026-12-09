@@ -7,6 +7,7 @@ import {
     type AdminCreateUserBody,
     AdminCreateUserBodySchema,
 } from '@/shared/contracts/api/admin.schema';
+import { NewPasswordSchema } from '@/shared/contracts/api/auth.schema';
 import { LIMITS } from '@/shared/contracts/common.schema';
 import type { AdminUser } from '@/shared/contracts/dto.schema';
 import type { UserRole } from '@/shared/contracts/enums.schema';
@@ -70,8 +71,9 @@ export function UserCreateModal({ isOpen, onClose, onSuccess }: UserCreateModalP
         }
         if (fieldName === 'password') {
             if (!value) return 'Vui lòng nhập mật khẩu ban đầu';
-            if (value.length < LIMITS.passwordMinLength) {
-                return `Mật khẩu tối thiểu ${LIMITS.passwordMinLength} ký tự`;
+            const parsed = NewPasswordSchema.safeParse(value);
+            if (!parsed.success) {
+                return parsed.error.issues[0]?.message || 'Mật khẩu chưa đạt yêu cầu';
             }
         }
         return '';

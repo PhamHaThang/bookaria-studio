@@ -151,7 +151,7 @@ export function AuthDialog() {
         >
             <DialogContent
                 showCloseButton={false}
-                className="max-h-[calc(100dvh-48px)] max-w-[min(416px,calc(100vw-32px))] gap-y-4 overflow-y-auto p-5 sm:p-6 [&>[data-slot=dialog-header]]:gap-1 [&>[data-slot=dialog-header]]:pr-7 [&_.button]:min-h-11"
+                className="max-h-[calc(100dvh-48px)] max-w-[min(464px,calc(100vw-32px))] gap-y-4 overflow-y-auto p-5 sm:p-6 [&>[data-slot=dialog-header]]:gap-1 [&>[data-slot=dialog-header]]:pr-7 [&_.button]:min-h-11"
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
                     if (origin.current?.isConnected) origin.current.focus({ preventScroll: true });

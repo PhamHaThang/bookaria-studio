@@ -4,7 +4,7 @@
   "files": {
     "api/admin.schema.ts": "3852771014761086a8cd5bb5dfaf495c41f4a96f4e4f84ad4d4b4046f7b0a130",
     "api/assets.schema.ts": "307fae09b817039f1c939fe12c21a3021b370cac3394a924b4b59ecf15e92bdd",
-    "api/auth.schema.ts": "7b227ba99c21fa7eb81f96cf6ed81cca477299d21706fb558ea514fecfd48b46",
+    "api/auth.schema.ts": "27355d79d853bbc640df679e5dd4a7815244a01509f3217f1c8a096d427dc7a6",
     "api/book-draft.schema.ts": "f5a4783cdd336e6420da3d5de31ddf7bee6da51d1fee897dcd36f74f21799407",
     "api/books.schema.ts": "1f9eeadfea47188c0a12a59a0e1aa72dc42baf1f744121e922da74c1dba77303",
     "api/interaction-ai.schema.ts": "5140958c2ce91de66eda6348af89484b22de8a12336bed17e954d56cda0f81e4",
