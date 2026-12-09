@@ -86,7 +86,9 @@ function AdminLibraryItem(props: AdminLibraryItemProps) {
         <li
             className={cn(
                 'group rounded-[var(--radius-lg)] border border-border bg-surface p-5',
-                actions && 'transition-all hover:border-primary/40 hover:shadow-sm',
+                actions
+                    ? 'transition-all hover:border-primary/40 hover:shadow-sm'
+                    : 'motion-safe:fade-in-0 motion-safe:slide-in-from-top-2 motion-safe:animate-in motion-safe:duration-200',
             )}
         >
             {/* Hàng trên: Thumbnail + Tên + Badges + Cụm Action Buttons */}
@@ -245,7 +247,11 @@ function AdminLibraryItem(props: AdminLibraryItemProps) {
                         </Button>
                     </div>
                 ) : (
-                    <Badge tone="warning" role="status" className="w-fit shrink-0">
+                    <Badge tone="warning" role="status" className="w-fit shrink-0 gap-1.5">
+                        <span
+                            aria-hidden="true"
+                            className="size-1.5 rounded-full bg-current motion-safe:animate-pulse"
+                        />
                         Đang xử lý
                     </Badge>
                 )}

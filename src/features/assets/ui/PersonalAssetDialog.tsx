@@ -273,13 +273,13 @@ export function PersonalAssetDialog({
                                 </div>
                                 <TabsContent
                                     value="info"
-                                    className="flex min-h-0 flex-col gap-6 overflow-y-auto px-5 py-4 md:px-6"
+                                    className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4 md:px-6"
                                 >
-                                    <section className="flex flex-col gap-4">
+                                    <section className="flex flex-col gap-2.5">
                                         <h2 className="m-0 font-semibold text-sm">
                                             Thông tin tài nguyên
                                         </h2>
-                                        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm">
+                                        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm">
                                             {facts.map(({ label, value }) => (
                                                 <div key={label} className="contents">
                                                     <dt className="text-muted-foreground">
@@ -295,64 +295,82 @@ export function PersonalAssetDialog({
                                     {credit && (
                                         <>
                                             <Separator />
-                                            <section className="flex flex-col gap-4">
-                                                <h2 className="m-0 font-semibold text-sm">
-                                                    Nguồn và giấy phép
-                                                </h2>
-                                                <dl className="flex flex-col gap-4 text-sm">
+                                            <section className="flex flex-col gap-2.5">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <h2 className="m-0 font-semibold text-sm">
+                                                        Nguồn và giấy phép
+                                                    </h2>
+                                                    <div className="flex items-center gap-1">
+                                                        {asset.sourceUrl && (
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="icon-sm"
+                                                                aria-label="Xem nguồn tài nguyên"
+                                                                title="Xem nguồn tài nguyên"
+                                                                asChild
+                                                            >
+                                                                <a
+                                                                    href={asset.sourceUrl}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                >
+                                                                    <ExternalLink className="size-4" />
+                                                                </a>
+                                                            </Button>
+                                                        )}
+                                                        {!asset.license && (
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="icon-sm"
+                                                                aria-label="Sao chép ghi nguồn"
+                                                                title="Sao chép ghi nguồn"
+                                                                onClick={() => void copyCredit()}
+                                                            >
+                                                                <Copy className="size-4" />
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-2 text-sm">
                                                     {asset.authorName && (
-                                                        <div className="flex flex-col gap-1">
+                                                        <div className="contents">
                                                             <dt className="text-muted-foreground">
                                                                 Tác giả
                                                             </dt>
-                                                            <dd className="break-words">
+                                                            <dd className="break-words text-right">
                                                                 {asset.authorName}
                                                             </dd>
                                                         </div>
                                                     )}
                                                     {asset.license && (
-                                                        <div className="flex flex-col gap-1">
+                                                        <div className="contents">
                                                             <dt className="text-muted-foreground">
                                                                 Giấy phép
                                                             </dt>
-                                                            <dd className="break-words">
-                                                                {asset.license}
+                                                            <dd className="flex items-center justify-end gap-1 break-words text-right">
+                                                                <span>{asset.license}</span>
+                                                                <Button
+                                                                    variant="ghost"
+                                                                    size="icon-xs"
+                                                                    aria-label="Sao chép ghi nguồn"
+                                                                    title="Sao chép ghi nguồn"
+                                                                    onClick={() =>
+                                                                        void copyCredit()
+                                                                    }
+                                                                >
+                                                                    <Copy className="size-3.5" />
+                                                                </Button>
                                                             </dd>
                                                         </div>
                                                     )}
                                                 </dl>
-                                                {asset.sourceUrl && (
-                                                    <Button
-                                                        variant="link"
-                                                        className="h-auto justify-start p-0"
-                                                        asChild
-                                                    >
-                                                        <a
-                                                            href={asset.sourceUrl}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                        >
-                                                            Xem nguồn tài nguyên
-                                                            <ExternalLink data-icon="inline-end" />
-                                                        </a>
-                                                    </Button>
-                                                )}
-                                                <Button
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="w-full"
-                                                    onClick={() => void copyCredit()}
-                                                >
-                                                    <Copy data-icon="inline-start" />
-                                                    Sao chép ghi nguồn
-                                                </Button>
                                             </section>
                                         </>
                                     )}
                                     {asset.tags.length > 0 && (
-                                        <section className="flex flex-col gap-3">
+                                        <section className="flex flex-col gap-2">
                                             <h2 className="m-0 font-semibold text-sm">Nhãn</h2>
-                                            <div className="flex flex-wrap gap-2">
+                                            <div className="flex flex-wrap gap-1.5">
                                                 {asset.tags.map((tag) => (
                                                     <TagBadge
                                                         key={tag}
@@ -367,7 +385,7 @@ export function PersonalAssetDialog({
                                     )}
 
                                     <Separator />
-                                    <section className="flex flex-col gap-3">
+                                    <section className="flex flex-col gap-2">
                                         <h2 className="m-0 font-semibold text-sm">Đang sử dụng</h2>
                                         {usages.isPending ? (
                                             <p className="text-muted-foreground text-sm">
@@ -386,7 +404,7 @@ export function PersonalAssetDialog({
                                                 <p className="text-muted-foreground text-sm">
                                                     Được dùng trong {usages.data.length} trang sách.
                                                 </p>
-                                                <ul className="flex list-none flex-col gap-2 p-0 text-sm">
+                                                <ul className="flex list-none flex-col gap-1.5 p-0 text-sm">
                                                     {usages.data.slice(0, 3).map((usage) => (
                                                         <li
                                                             key={`${usage.bookId}:${usage.pageId}`}

@@ -3,7 +3,7 @@
   "zod": "4.6.5",
   "files": {
     "api/admin.schema.ts": "3852771014761086a8cd5bb5dfaf495c41f4a96f4e4f84ad4d4b4046f7b0a130",
-    "api/assets.schema.ts": "8d408ded5e4f65932b732dd0199a332baaa08c8c73457a610134ebd1f280dca7",
+    "api/assets.schema.ts": "307fae09b817039f1c939fe12c21a3021b370cac3394a924b4b59ecf15e92bdd",
     "api/auth.schema.ts": "7b227ba99c21fa7eb81f96cf6ed81cca477299d21706fb558ea514fecfd48b46",
     "api/book-draft.schema.ts": "f5a4783cdd336e6420da3d5de31ddf7bee6da51d1fee897dcd36f74f21799407",
     "api/books.schema.ts": "1f9eeadfea47188c0a12a59a0e1aa72dc42baf1f744121e922da74c1dba77303",

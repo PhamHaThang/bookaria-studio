@@ -7,7 +7,9 @@ import {
     Download,
     ExternalLink,
     Eye,
+    RotateCcw,
     Search,
+    SearchX,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { toast } from 'sonner';
@@ -26,9 +28,15 @@ import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { Feedback } from '@/shared/ui/Feedback';
 import { FormSelect } from '@/shared/ui/FormSelect';
-import { LoadingState } from '@/shared/ui/LoadingState';
 import { DialogFooter } from '@/shared/ui/primitives/dialog';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/shared/ui/primitives/empty';
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from '@/shared/ui/primitives/empty';
 import {
     Field,
     FieldDescription,
@@ -37,6 +45,7 @@ import {
     FieldLabel,
 } from '@/shared/ui/primitives/field';
 import { Input } from '@/shared/ui/primitives/input';
+import { Skeleton } from '@/shared/ui/primitives/skeleton';
 import { Spinner } from '@/shared/ui/primitives/spinner';
 import { libraryApi } from '../library-ui';
 import { AdminDialog } from './AdminDialog';
@@ -73,6 +82,40 @@ function buildEmbedUrl(embedUrl: string): string {
     } catch {
         return embedUrl;
     }
+}
+
+const SKELETON_ITEMS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
+
+function SketchfabGridSkeleton() {
+    return (
+        <div role="status">
+            <span className="sr-only">Đang tìm mô hình trên Sketchfab…</span>
+            <ul
+                aria-hidden="true"
+                className="grid list-none grid-cols-1 gap-4 p-0.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+            >
+                {SKELETON_ITEMS.map((item) => (
+                    <li
+                        key={item}
+                        className="flex flex-col overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface"
+                    >
+                        <Skeleton className="aspect-[16/10] w-full rounded-none" />
+                        <div className="flex flex-1 flex-col gap-2.5 p-3.5">
+                            <div className="space-y-1.5">
+                                <Skeleton className="h-4 w-3/4" />
+                                <Skeleton className="h-3 w-1/2" />
+                            </div>
+                            <Skeleton className="h-5 w-20 rounded-full" />
+                            <div className="mt-auto flex items-center justify-between gap-2 border-border/60 border-t pt-3">
+                                <Skeleton className="h-8 w-20 rounded-md" />
+                                <Skeleton className="h-8 w-18 rounded-full" />
+                            </div>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
 }
 
 export interface SketchfabImportModalProps {
@@ -176,20 +219,24 @@ export function SketchfabImportModal({
                     : `Đã nhập “${queued.name}” từ Sketchfab. Hệ thống đang tối ưu vào tài nguyên của bạn.`,
                 { id: `sketchfab-import-${queued.id}` },
             );
-            handleClose();
+            resetAndClose();
         },
         onError: (err: unknown) => {
             setApiError(errorMessage(err));
         },
     });
 
-    const handleClose = () => {
-        if (importMutation.isPending) return;
+    const resetAndClose = () => {
         setSelectedModel(null);
         setShowEmbedPreview(false);
         setFieldErrors({});
         setApiError(null);
         onClose();
+    };
+
+    const handleClose = () => {
+        if (importMutation.isPending) return;
+        resetAndClose();
     };
 
     const handleSearchSubmit = (event: FormEvent) => {
@@ -201,6 +248,19 @@ export function SketchfabImportModal({
     const applyTopic = (topic: string) => {
         setSearchDraft(topic);
         setSubmittedQuery(topic);
+        setCursor(undefined);
+    };
+
+    const hasCustomFilters = Boolean(
+        submittedQuery || animatedOnly || maxFaces !== '' || sortBy !== 'relevance' || cursor,
+    );
+
+    const resetFilters = () => {
+        setSearchDraft('');
+        setSubmittedQuery('');
+        setSortBy('relevance');
+        setMaxFaces('');
+        setAnimatedOnly(false);
         setCursor(undefined);
     };
 
@@ -374,38 +434,59 @@ export function SketchfabImportModal({
 
                     {/* Kết quả */}
                     <div className="min-h-0 flex-1 overflow-y-auto pr-2">
-                        {sketchfabQuery.isPending && (
-                            <LoadingState layout="assets">
-                                Đang tìm mô hình trên Sketchfab…
-                            </LoadingState>
-                        )}
+                        {sketchfabQuery.isPending && <SketchfabGridSkeleton />}
                         {sketchfabQuery.isError && (
-                            <div className="space-y-3">
-                                <Feedback error={errorMessage(sketchfabQuery.error)} />
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => void sketchfabQuery.refetch()}
-                                >
-                                    Thử lại
-                                </Button>
+                            <div className="flex min-h-full items-center justify-center py-8">
+                                <div className="w-full max-w-md space-y-3 text-center">
+                                    <Feedback error={errorMessage(sketchfabQuery.error)} />
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => void sketchfabQuery.refetch()}
+                                    >
+                                        <RotateCcw className="size-3.5" aria-hidden="true" />
+                                        Thử lại
+                                    </Button>
+                                </div>
                             </div>
                         )}
                         {sketchfabQuery.isSuccess && sketchfabQuery.data.results.length === 0 && (
-                            <Empty className="empty-state px-4 py-12">
-                                <EmptyHeader>
-                                    <EmptyTitle>
-                                        <h3>Không tìm thấy mô hình phù hợp</h3>
-                                    </EmptyTitle>
-                                    <EmptyDescription>
-                                        <p>
-                                            Thử từ khoá tiếng Anh ngắn hơn hoặc nới rộng bộ lọc số
-                                            đa giác / animation.
-                                        </p>
-                                    </EmptyDescription>
-                                </EmptyHeader>
-                            </Empty>
+                            <div className="flex min-h-full items-center justify-center py-6">
+                                <Empty className="empty-state w-full max-w-md border-0 px-4 py-8">
+                                    <EmptyHeader>
+                                        <EmptyMedia variant="icon">
+                                            <SearchX className="size-5" aria-hidden="true" />
+                                        </EmptyMedia>
+                                        <EmptyTitle>
+                                            <h3>Không tìm thấy mô hình phù hợp</h3>
+                                        </EmptyTitle>
+                                        <EmptyDescription>
+                                            <p>
+                                                Thử từ khoá tiếng Anh ngắn hơn hoặc nới rộng bộ lọc
+                                                số đa giác / animation.
+                                            </p>
+                                        </EmptyDescription>
+                                    </EmptyHeader>
+                                    {hasCustomFilters && (
+                                        <EmptyContent>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={resetFilters}
+                                                className="gap-1.5"
+                                            >
+                                                <RotateCcw
+                                                    className="size-3.5"
+                                                    aria-hidden="true"
+                                                />
+                                                Đặt lại bộ lọc
+                                            </Button>
+                                        </EmptyContent>
+                                    )}
+                                </Empty>
+                            </div>
                         )}
                         {sketchfabQuery.isSuccess && sketchfabQuery.data.results.length > 0 && (
                             <ul className="grid list-none grid-cols-1 gap-4 p-0.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

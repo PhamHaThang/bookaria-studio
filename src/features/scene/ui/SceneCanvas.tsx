@@ -14,7 +14,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { isHexColor } from '@/shared/lib/color-change-session';
 import { facesCamera } from '@/shared/scene/audio-kind';
 import { configureSceneOrbit, stopSceneOrbit } from '@/shared/scene/camera-navigation';
-import { createPageLighting } from '@/shared/scene/page-lighting';
+import { attachStudioEnvironment, createPageLighting } from '@/shared/scene/page-lighting';
 import { observeTheme } from '@/shared/theme/observe-theme';
 import { Button as ActionButton } from '@/shared/ui/primitives/button';
 import type { AssetRef } from '../../../shared/contracts/asset.schema';
@@ -271,6 +271,7 @@ export function SceneCanvas(props: Props) {
             latest.current.lighting ?? latest.current.page.settings.lighting,
         );
         scene.add(lighting.group);
+        const disposeEnv = attachStudioEnvironment(renderer, scene);
         const editorGrid = createEditorGrid(
             widthMmRef.current,
             latest.current.aspect,
@@ -829,6 +830,7 @@ export function SceneCanvas(props: Props) {
             editorGrid.dispose();
             outline.geometry.dispose();
             (outline.material as THREE.Material).dispose();
+            disposeEnv();
             if (!bookRenderer) renderer.dispose();
             renderer.domElement.style.cursor = '';
             renderer.domElement.remove();

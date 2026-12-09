@@ -1,4 +1,4 @@
-import { Maximize } from 'lucide-react';
+import { Focus } from 'lucide-react';
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -708,7 +708,7 @@ export function TextVisualPreview({
                     title="Đặt lại góc nhìn"
                     onClick={() => api.current?.reset()}
                 >
-                    <Maximize />
+                    <Focus />
                 </Button>
             </div>
         </div>

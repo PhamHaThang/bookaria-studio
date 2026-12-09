@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { ManifestPage } from '@/shared/contracts/manifest.schema';
 import { configureSceneOrbit, stopSceneOrbit } from '@/shared/scene/camera-navigation';
-import { createPageLighting } from '@/shared/scene/page-lighting';
+import { attachStudioEnvironment, createPageLighting } from '@/shared/scene/page-lighting';
 import type { PageRuntime } from '@/shared/scene-runtime/buildScene';
 import { observeTheme } from '@/shared/theme/observe-theme';
 import { beginDolly, type DollyStart, dragDolly } from '../../scene/model/dolly';
@@ -32,6 +32,7 @@ export class LocalPreviewStage {
     private stopTheme: () => void;
     private ownsRenderer: boolean;
     private lighting = createPageLighting();
+    private disposeEnv: () => void;
     private runtime: PageRuntime | null = null;
     private observer: ResizeObserver;
     private last = 0;
@@ -78,6 +79,7 @@ export class LocalPreviewStage {
         this.controls = new OrbitControls(this.camera, canvas);
         configureSceneOrbit(this.controls);
         this.scene.add(this.lighting.group);
+        this.disposeEnv = attachStudioEnvironment(this.renderer, this.scene);
         canvas.addEventListener('pointerdown', this.pointerDown, true);
         canvas.addEventListener('pointermove', this.pointerMove, true);
         window.addEventListener('pointerup', this.pointerUp, true);
@@ -410,6 +412,7 @@ export class LocalPreviewStage {
         this.lighting.group.traverse((o) => {
             if (o instanceof THREE.Light) o.dispose();
         });
+        this.disposeEnv();
         if (this.ownsRenderer) {
             this.renderer.dispose();
             this.renderer.forceContextLoss();

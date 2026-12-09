@@ -52,9 +52,15 @@ export function parseTags(value: string) {
     ];
 }
 export function completeAssetForm(form: FormData, thumbnail?: string) {
+    const authorName = String(form.get('authorName') || '').trim();
+    const license = String(form.get('license') || '').trim();
+    const sourceUrl = String(form.get('sourceUrl') || '').trim();
     return CompleteAssetBodySchema.parse({
         name: String(form.get('name') || '').trim() || undefined,
         tags: parseTags(String(form.get('tags') || '')),
+        ...(authorName ? { authorName } : {}),
+        ...(license ? { license } : {}),
+        ...(sourceUrl ? { sourceUrl } : {}),
         ...(thumbnail ? { thumbnail } : {}),
     });
 }

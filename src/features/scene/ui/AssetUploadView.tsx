@@ -483,6 +483,46 @@ export function AssetUploadView({
                                 </FieldDescription>
                             </Field>
                         )}
+                        {!forLibrary && (
+                            <>
+                                <div className="grid min-w-0 @min-[340px]/field-group:grid-cols-2 grid-cols-1 gap-3">
+                                    <Field>
+                                        <FieldLabel htmlFor="scene-import-author">
+                                            Tác giả
+                                        </FieldLabel>
+                                        <Input
+                                            id="scene-import-author"
+                                            name="authorName"
+                                            maxLength={150}
+                                            disabled={!file || fieldsLocked}
+                                        />
+                                    </Field>
+                                    <Field>
+                                        <FieldLabel htmlFor="scene-import-license">
+                                            Giấy phép
+                                        </FieldLabel>
+                                        <Input
+                                            id="scene-import-license"
+                                            name="license"
+                                            maxLength={50}
+                                            disabled={!file || fieldsLocked}
+                                        />
+                                    </Field>
+                                </div>
+                                <Field>
+                                    <FieldLabel htmlFor="scene-import-source-url">
+                                        Đường dẫn nguồn
+                                    </FieldLabel>
+                                    <Input
+                                        id="scene-import-source-url"
+                                        name="sourceUrl"
+                                        type="url"
+                                        placeholder="https://"
+                                        disabled={!file || fieldsLocked}
+                                    />
+                                </Field>
+                            </>
+                        )}
                         {!standalone && (
                             <Field>
                                 <FieldLabel htmlFor="scene-import-file">Tệp tài nguyên</FieldLabel>

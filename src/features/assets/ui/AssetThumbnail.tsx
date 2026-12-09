@@ -31,12 +31,15 @@ export function AssetThumbnail({
                 asset.sourceUrl &&
                     /(?:^|\/\/)(?:[^/]+\.)?sketchfab\.com(?:\/|$)/i.test(asset.sourceUrl),
             ));
+    const fillCardFrame = asset.type === 'IMAGE' || asset.type === 'VIDEO' || isFullBleedModel;
+    const cardSurface =
+        asset.status === 'FAILED' || !url || url === failedUrl ? 'bg-muted/40' : 'bg-surface';
     return (
         <span
             className={cn(
                 'asset-thumbnail relative grid place-items-center overflow-hidden',
                 variant === 'card'
-                    ? 'h-full w-full bg-surface text-muted-foreground'
+                    ? `h-full w-full ${cardSurface} text-muted-foreground`
                     : 'size-16 rounded-[var(--radius-md)] bg-[var(--bg-cover)] text-[var(--text-cover)] max-[540px]:row-span-2 max-[540px]:size-12',
                 className,
             )}
@@ -58,7 +61,7 @@ export function AssetThumbnail({
                         className={cn(
                             'size-full min-h-0 min-w-0',
                             variant === 'card'
-                                ? isFullBleedModel
+                                ? fillCardFrame
                                     ? 'object-cover'
                                     : 'object-contain p-2'
                                 : 'object-cover',

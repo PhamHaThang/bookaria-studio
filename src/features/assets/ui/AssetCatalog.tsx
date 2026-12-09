@@ -19,6 +19,8 @@ import {
 import { LibraryAssetPreview } from '@/features/assets/ui/LibraryAssetPreview';
 import { useAuth } from '@/features/auth';
 import { notificationKeys } from '@/features/notifications';
+import { profileKey } from '@/features/profile';
+import { AssetDeleteDialog } from '@/features/scene/ui/AssetDeleteDialog';
 import { errorMessage } from '@/shared/api/errors';
 import type { ListAssetsQuery } from '@/shared/contracts/api/assets.schema';
 import { IdSchema } from '@/shared/contracts/common.schema';
@@ -233,6 +235,7 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
             : [];
     const searchInput = useRef<HTMLInputElement>(null);
     const [selected, setPreview] = useState<Asset | null>(null);
+    const [deleting, setDeleting] = useState<Asset | null>(null);
     const personalAssets = useMatch('/assets');
     const linkedModelJob = IdSchema.safeParse(params.get('job')).data;
     const assetId = IdSchema.safeParse(params.get('asset')).data;
@@ -293,24 +296,34 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
             }),
         );
     }, [listing.data]);
-    const processingModels = useRef<Set<string>>(new Set());
+    const processingAssets = useRef<Set<string>>(new Set());
     useEffect(() => {
         const trackedAssets = library ? [] : assets;
-        const previous = processingModels.current;
-        processingModels.current = new Set(
-            trackedAssets
-                .filter((asset) => asset.type === 'MODEL' && asset.status === 'PROCESSING')
-                .map((asset) => asset.id),
+        const previous = processingAssets.current;
+        processingAssets.current = new Set(
+            trackedAssets.filter((asset) => asset.status === 'PROCESSING').map((asset) => asset.id),
         );
         for (const asset of trackedAssets) {
-            if (asset.status !== 'FAILED' || !previous.has(asset.id)) continue;
-            if (userId) void cache.invalidateQueries({ queryKey: notificationKeys.all(userId) });
-            toast.error(`Chưa xử lý được “${asset.name}”`, {
-                id: `asset-processing-${asset.id}`,
-                description: assetProcessingError(asset.error),
-                action: { label: 'Xem chi tiết', onClick: () => setPreview(asset) },
-                duration: 8000,
-            });
+            if (!previous.has(asset.id)) continue;
+            if (asset.status === 'FAILED') {
+                if (userId)
+                    void cache.invalidateQueries({ queryKey: notificationKeys.all(userId) });
+                toast.error(`Chưa xử lý được “${asset.name}”`, {
+                    id: `asset-processing-${asset.id}`,
+                    description: assetProcessingError(asset.error),
+                    action: { label: 'Xem chi tiết', onClick: () => setPreview(asset) },
+                    duration: 8000,
+                });
+            } else if (asset.status === 'READY') {
+                if (userId) void cache.invalidateQueries({ queryKey: profileKey(userId) });
+                toast.success(`Đã xử lý xong “${asset.name}”`, {
+                    id: `asset-processing-${asset.id}`,
+                    description:
+                        asset.type === 'MODEL'
+                            ? 'Mô hình 3D đã sẵn sàng xem trước và đưa vào sách.'
+                            : 'Tài nguyên đã sẵn sàng sử dụng.',
+                });
+            }
         }
     }, [assets, cache, library, userId]);
 
@@ -561,6 +574,7 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                             focusModelJob={linkedModelJob ?? state?.focusModelJob}
                             busy={updating}
                             onPreview={setPreview}
+                            onQuickDelete={setDeleting}
                         />
                     )}
                     <LoadMoreButton
@@ -581,6 +595,17 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                 ) : (
                     <LibraryAssetPreview asset={preview} onClose={() => setPreview(null)} />
                 ))}
+            {deleting && (
+                <AssetDeleteDialog
+                    asset={deleting}
+                    returnFocus={searchInput.current}
+                    onClose={() => setDeleting(null)}
+                    onRemoved={() => {
+                        if (preview?.id === deleting.id) closePreview();
+                        setDeleting(null);
+                    }}
+                />
+            )}
         </>
     );
 }
