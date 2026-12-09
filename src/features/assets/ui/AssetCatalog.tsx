@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderOpen, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -22,7 +22,7 @@ import { notificationKeys } from '@/features/notifications';
 import { profileKey } from '@/features/profile';
 import { AssetDeleteDialog } from '@/features/scene/ui/AssetDeleteDialog';
 import { errorMessage } from '@/shared/api/errors';
-import type { ListAssetsQuery } from '@/shared/contracts/api/assets.schema';
+import type { ListAssetsQuery, ModelGeneration } from '@/shared/contracts/api/assets.schema';
 import { IdSchema } from '@/shared/contracts/common.schema';
 import type { Asset, AssetCategory } from '@/shared/contracts/dto.schema';
 import { cn } from '@/shared/lib/cn';
@@ -236,6 +236,29 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
     const searchInput = useRef<HTMLInputElement>(null);
     const [selected, setPreview] = useState<Asset | null>(null);
     const [deleting, setDeleting] = useState<Asset | null>(null);
+    const deleteModelJob = useMutation({
+        mutationFn: (job: ModelGeneration) => assetsApi.deleteModelGeneration(job.id),
+        onSuccess: (_data, job) => {
+            cache.setQueryData<ModelGeneration[]>(assetKeys.generationJobs(userId), (current) =>
+                current?.filter((item) => item.id !== job.id),
+            );
+            void cache.invalidateQueries({ queryKey: assetKeys.generationJobs(userId) });
+            if (linkedModelJob === job.id) {
+                setParams(
+                    (current) => {
+                        const next = new URLSearchParams(current);
+                        next.delete('job');
+                        return next;
+                    },
+                    { replace: true },
+                );
+            }
+            toast.success('Đã xóa tác vụ tạo 3D lỗi');
+        },
+        onError: (cause) => {
+            toast.error(errorMessage(cause));
+        },
+    });
     const personalAssets = useMatch('/assets');
     const linkedModelJob = IdSchema.safeParse(params.get('job')).data;
     const assetId = IdSchema.safeParse(params.get('asset')).data;
@@ -398,6 +421,10 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                     assets={[]}
                     busy={modelJobs.isFetching}
                     onPreview={setPreview}
+                    onDeleteModelJob={(job) => deleteModelJob.mutate(job)}
+                    deletingModelJobId={
+                        deleteModelJob.isPending ? (deleteModelJob.variables?.id ?? null) : null
+                    }
                     scope={scope}
                     generating={generating}
                     focusModelJob={linkedModelJob ?? state?.focusModelJob}
@@ -575,6 +602,12 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                             busy={updating}
                             onPreview={setPreview}
                             onQuickDelete={setDeleting}
+                            onDeleteModelJob={(job) => deleteModelJob.mutate(job)}
+                            deletingModelJobId={
+                                deleteModelJob.isPending
+                                    ? (deleteModelJob.variables?.id ?? null)
+                                    : null
+                            }
                         />
                     )}
                     <LoadMoreButton

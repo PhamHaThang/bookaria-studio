@@ -42,7 +42,17 @@ function documentTop(element: HTMLElement) {
     return top;
 }
 
-function PendingModelCard({ job, focus }: { job: ModelGeneration; focus: boolean }) {
+function PendingModelCard({
+    job,
+    focus,
+    deleting = false,
+    onDelete,
+}: {
+    job: ModelGeneration;
+    focus: boolean;
+    deleting?: boolean;
+    onDelete?: (job: ModelGeneration) => void;
+}) {
     const card = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const target = card.current;
@@ -67,7 +77,12 @@ function PendingModelCard({ job, focus }: { job: ModelGeneration; focus: boolean
     const queued = job.status === 'QUEUED';
     const label = queued ? 'Đang chờ tạo 3D' : 'Đang tạo mô hình 3D';
     return (
-        <Card ref={card} tabIndex={focus ? -1 : undefined} size="sm" className={cardClass}>
+        <Card
+            ref={card}
+            tabIndex={focus ? -1 : undefined}
+            size="sm"
+            className={cn(cardClass, 'isolate')}
+        >
             <div className={cn(previewClass, 'grid place-items-center')}>
                 {failed ? (
                     <Box className="size-8 text-muted-foreground" aria-hidden="true" />
@@ -82,6 +97,32 @@ function PendingModelCard({ job, focus }: { job: ModelGeneration; focus: boolean
                                 : 'border-border border-t-foreground',
                         )}
                     />
+                )}
+                {failed && (
+                    <Badge className="absolute top-2 right-2" tone="danger">
+                        Lỗi
+                    </Badge>
+                )}
+                {failed && onDelete && (
+                    <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="destructive-ghost"
+                        disabled={deleting}
+                        aria-label={`Xóa tác vụ tạo 3D lỗi ${job.name}`}
+                        title="Xóa tác vụ lỗi"
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onDelete(job);
+                        }}
+                        className="absolute right-2 bottom-2 z-20 rounded-full bg-surface/90 shadow-xs backdrop-blur-xs hover:bg-destructive/15"
+                    >
+                        {deleting ? (
+                            <Spinner className="size-3.5" aria-hidden="true" />
+                        ) : (
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                        )}
+                    </Button>
                 )}
             </div>
             <CardHeader className="min-w-0 gap-2 py-3 sm:px-4 sm:py-4">
@@ -119,6 +160,8 @@ export function AssetCardGrid({
     busy,
     onPreview,
     onQuickDelete,
+    onDeleteModelJob,
+    deletingModelJobId,
     scope = 'library',
     generating = [],
     focusModelJob,
@@ -127,6 +170,8 @@ export function AssetCardGrid({
     busy: boolean;
     onPreview: (asset: Asset) => void;
     onQuickDelete?: (asset: Asset) => void;
+    onDeleteModelJob?: (job: ModelGeneration) => void;
+    deletingModelJobId?: string | null;
     scope?: 'mine' | 'library';
     generating?: ModelGeneration[];
     focusModelJob?: string;
@@ -349,7 +394,12 @@ export function AssetCardGrid({
                             transition={layoutTransition}
                             className="min-w-0"
                         >
-                            <PendingModelCard job={job} focus={job.id === focusModelJob} />
+                            <PendingModelCard
+                                job={job}
+                                focus={job.id === focusModelJob}
+                                deleting={deletingModelJobId === job.id}
+                                onDelete={personal ? onDeleteModelJob : undefined}
+                            />
                         </motion.li>
                     ))}
                     {assets.map((asset) => {
@@ -386,7 +436,7 @@ export function AssetCardGrid({
                                     size="sm"
                                     className={cn(
                                         cardClass,
-                                        'group/asset relative focus-within:border-input hover:border-input motion-safe:transition-[border-color,box-shadow] motion-safe:duration-200',
+                                        'group/asset relative isolate focus-within:border-input hover:border-input motion-safe:transition-[border-color,box-shadow] motion-safe:duration-200',
                                         isExpanded &&
                                             'border-foreground/25 shadow-md ring-1 ring-foreground/10',
                                     )}

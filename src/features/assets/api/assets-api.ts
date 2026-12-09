@@ -49,6 +49,10 @@ export function createAssetsApi(http: AxiosInstance) {
             expectStatus(response, 202);
             return readData(response, ModelGenerationSchema);
         },
+        async deleteModelGeneration(jobId: string, signal?: AbortSignal) {
+            const id = IdSchema.parse(jobId);
+            expectStatus(await http.delete(`/assets/model-generations/${id}`, { signal }), 204);
+        },
         async narrationVoices(signal?: AbortSignal) {
             return readData(
                 await http.get('/assets/narration/voices', { signal, timeout: 45_000 }),

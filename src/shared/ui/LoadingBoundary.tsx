@@ -80,12 +80,16 @@ export function LoadingBoundary({
                 fullScreen || compact
                     ? 'contents'
                     : loading
-                      ? 'relative min-h-[50vh] w-full'
-                      : 'relative w-full'
+                      ? 'relative isolate min-h-[50vh] w-full'
+                      : 'relative isolate w-full'
             }
         >
             <RouteLoadingContext.Provider value={owner}>
-                <div className="contents" inert={loading} aria-hidden={loading || undefined}>
+                <div
+                    className={fullScreen || compact ? 'contents' : 'isolate'}
+                    inert={loading}
+                    aria-hidden={loading || undefined}
+                >
                     {children}
                 </div>
             </RouteLoadingContext.Provider>
@@ -96,8 +100,8 @@ export function LoadingBoundary({
                         fullScreen
                             ? 'fixed inset-0 z-50 overflow-y-auto'
                             : compact
-                              ? 'absolute inset-0 z-10 flex items-center justify-center bg-surface p-6'
-                              : 'absolute inset-0 z-10 bg-background'
+                              ? 'absolute inset-0 z-30 flex items-center justify-center bg-surface p-6'
+                              : 'absolute inset-0 z-30 bg-background'
                     }
                     {...(editor ? { 'data-editor-loading': '' } : {})}
                 >
