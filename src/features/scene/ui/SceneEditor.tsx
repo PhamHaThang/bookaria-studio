@@ -51,6 +51,17 @@ import { PublicationDialog } from '../../publication/ui/PublicationDialog';
 import { type AnnotationObject, placeAnnotation } from '../model/annotation-placement';
 import { createFittedAssetObject } from '../model/asset-insertion';
 import {
+    type BookGuideMilestones,
+    EDITOR_GUIDE_STEPS,
+    type GuideActionId,
+    type GuideBeaconTarget,
+    type GuideDockMode,
+    getInitialGuideDockMode,
+    readBookGuideMilestones,
+    recordBookGuideMilestone,
+    setGuideDockDismissed,
+} from '../model/editor-guide';
+import {
     addObject,
     duplicateObject,
     isVisibleInEditor,
@@ -72,6 +83,9 @@ import {
 import { useSceneAssets } from '../model/use-scene-assets';
 import { useSceneDraft } from '../model/use-scene-draft';
 import { AssetPicker } from './AssetPicker';
+import { EditorGuideBeacon } from './EditorGuideBeacon';
+import { EditorGuideChecklist } from './EditorGuideChecklist';
+import { EditorGuideTour } from './EditorGuideTour';
 import { EditorSaveStatus } from './EditorSaveStatus';
 import type { InteractionEditorHandle, InteractionRequest } from './InteractionEditor';
 import { NavigationGuard } from './NavigationGuard';
@@ -142,6 +156,19 @@ function SceneEditorContent({
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [blueprintMode, setBlueprintMode] = useState<'import' | 'export' | null>(null);
     const [assistantOpen, setAssistantOpen] = useState(false);
+    const [guideOpen, setGuideOpen] = useState(false);
+    const [guideStep, setGuideStep] = useState(0);
+    const [guideDockMode, setGuideDockMode] = useState<GuideDockMode>(() =>
+        getInitialGuideDockMode(Boolean(book.currentVersion)),
+    );
+    const [guideBeacon, setGuideBeacon] = useState<GuideBeaconTarget | null>(null);
+    const [bookMilestones, setBookMilestones] = useState<BookGuideMilestones>(() =>
+        readBookGuideMilestones(book.id),
+    );
+    const guideButtonRef = useRef<HTMLButtonElement | null>(null);
+    useEffect(() => {
+        setBookMilestones(readBookGuideMilestones(book.id));
+    }, [book.id]);
     const closeAssistant = useCallback(() => setAssistantOpen(false), []);
     useEffect(() => {
         void page.id;
@@ -298,6 +325,66 @@ function SceneEditorContent({
             });
         else if (next === 'settings') closeAssistant();
     }
+    useEffect(() => {
+        if (editor.draft.interactions.length > 0 && !bookMilestones.interactionCreated) {
+            setBookMilestones(recordBookGuideMilestone(book.id, { interactionCreated: true }));
+        }
+    }, [book.id, bookMilestones.interactionCreated, editor.draft.interactions.length]);
+    useEffect(() => {
+        if (panel === 'preview' && !bookMilestones.previewVisited) {
+            setBookMilestones(recordBookGuideMilestone(book.id, { previewVisited: true }));
+        }
+    }, [book.id, bookMilestones.previewVisited, panel]);
+    function runGuideAction(action: GuideActionId) {
+        setGuideBeacon(null);
+        if (guideDockMode === 'expanded') setGuideDockMode('pill');
+        if (action === 'open-shortcuts') {
+            closeAssistant();
+            setHelpOpen(true);
+            return;
+        }
+        if (blocked) return;
+        switch (action) {
+            case 'add-model':
+                runOutsideSettings(() => {
+                    closeAssistant();
+                    setLayersOpen(false);
+                    setPicker({ type: 'model' });
+                });
+                break;
+            case 'open-ar-marker':
+                runOutsideSettings(() =>
+                    saveBeforeAction.request('Thiết lập AR Marker', onRecognition),
+                );
+                break;
+            case 'open-interactions':
+                changePanel('interactions');
+                break;
+            case 'open-preview':
+                changePanel('preview');
+                break;
+            case 'open-publish':
+                runOutsideSettings(() => {
+                    setPublicationMode('publish');
+                    setPublishOpen(true);
+                });
+                break;
+            case 'open-import':
+                setBlueprintMode('import');
+                break;
+        }
+    }
+    const guideProgress = {
+        pageCount: Math.max(1, book.pages.length),
+        objectCount: Math.max(
+            editor.draft.objects.length,
+            book.pages.reduce((total, item) => total + item.objectCount, 0),
+        ),
+        interactionCount:
+            editor.draft.interactions.length > 0 || bookMilestones.interactionCreated ? 1 : 0,
+        previewVisited: panel === 'preview' || Boolean(bookMilestones.previewVisited),
+        isPublished: Boolean(book.currentVersion),
+    };
     function openLayers() {
         closeAssistant();
         setLayersOpen(true);
@@ -759,7 +846,10 @@ function SceneEditorContent({
                     onValueChange={changePanel}
                     disabled={blocked}
                 />
-                <div className="editor-save-actions flex min-w-0 items-center justify-end gap-3">
+                <div
+                    data-tour="publish-actions"
+                    className="editor-save-actions flex min-w-0 items-center justify-end gap-3"
+                >
                     <EditorSaveStatus
                         dirty={editor.dirty || workflowInvalid || settingsDirty}
                         saving={editor.saving || settingsBusy}
@@ -877,7 +967,13 @@ function SceneEditorContent({
                 errorMode="toast"
                 warningMode="toast"
             />
-            <SceneWorkbench hintsVisible={panel !== 'interactions' && panel !== 'preview'}>
+            <SceneWorkbench
+                hintsVisible={panel !== 'interactions' && panel !== 'preview'}
+                sidebarForceOpen={Boolean(
+                    (guideOpen && EDITOR_GUIDE_STEPS[guideStep]?.expandSidebar) ||
+                        guideBeacon?.expandSidebar,
+                )}
+            >
                 <div
                     hidden={panel === 'preview' || panel === 'interactions'}
                     className="[&[hidden]]:hidden"
@@ -890,6 +986,7 @@ function SceneEditorContent({
                             editor.draft.objects.length >= SCENE_LIMITS.hardMaxObjects
                         }
                         helpOpen={helpOpen}
+                        guideOpen={guideOpen || guideDockMode === 'expanded'}
                         onAdd={(type) =>
                             runOutsideSettings(() => {
                                 closeAssistant();
@@ -909,9 +1006,26 @@ function SceneEditorContent({
                             closeAssistant();
                             setHelpOpen(true);
                         }}
+                        onGuide={() => {
+                            closeAssistant();
+                            setLayersOpen(false);
+                            setHelpOpen(false);
+                            setGuideBeacon(null);
+                            if (guideOpen) {
+                                setGuideOpen(false);
+                                return;
+                            }
+                            if (guideDockMode === 'expanded') {
+                                setGuideDockMode('pill');
+                                return;
+                            }
+                            setGuideDockDismissed(false);
+                            setGuideDockMode('expanded');
+                        }}
                         shortcutsRef={(element) => {
                             commands.current.shortcutsButton = element;
                         }}
+                        guideRef={guideButtonRef}
                     />
                 </div>
                 <div
@@ -1043,6 +1157,7 @@ function SceneEditorContent({
                                     ref={(element) => {
                                         commands.current.layersButton = element;
                                     }}
+                                    data-tour="layers-button"
                                     variant={layersOpen ? 'default' : 'outline'}
                                     size="sm"
                                     aria-expanded={layersOpen}
@@ -1382,6 +1497,42 @@ function SceneEditorContent({
                             }}
                         />
                     </Suspense>
+                    <EditorGuideChecklist
+                        mode={guideDockMode}
+                        progress={guideProgress}
+                        hidden={
+                            panel === 'interactions' ||
+                            panel === 'preview' ||
+                            guideOpen ||
+                            assistantOpen ||
+                            layersOpen
+                        }
+                        onModeChange={(next) => {
+                            setGuideBeacon(null);
+                            setGuideDockMode(next);
+                        }}
+                        onDismiss={() => {
+                            setGuideBeacon(null);
+                            setGuideDockMode('hidden');
+                            setGuideDockDismissed(true);
+                        }}
+                        onStartTour={() => {
+                            setGuideBeacon(null);
+                            setGuideStep(0);
+                            setGuideOpen(true);
+                        }}
+                        onOpenShortcuts={() => {
+                            setGuideBeacon(null);
+                            setHelpOpen(true);
+                        }}
+                        onRunAction={runGuideAction}
+                        onLocate={(target) => {
+                            if (panel !== 'properties' && !blocked && !settingsDirty) {
+                                setPanel('properties');
+                            }
+                            setGuideBeacon(target);
+                        }}
+                    />
                 </div>
             </SceneWorkbench>
             {blueprintMode && (
@@ -1413,6 +1564,32 @@ function SceneEditorContent({
                     returnFocus={commands.current.shortcutsButton}
                 />
             )}
+            {guideOpen && (
+                <EditorGuideTour
+                    steps={EDITOR_GUIDE_STEPS}
+                    stepIndex={guideStep}
+                    onStepChange={(next) => {
+                        setGuideStep(next);
+                        if (
+                            EDITOR_GUIDE_STEPS[next]?.ensureDesignPanel &&
+                            panel !== 'properties' &&
+                            !blocked &&
+                            !settingsDirty
+                        ) {
+                            setPanel('properties');
+                        }
+                    }}
+                    onClose={() => setGuideOpen(false)}
+                    onOpenShortcuts={() => setHelpOpen(true)}
+                    onOpenChecklist={() => {
+                        setGuideDockDismissed(false);
+                        setGuideDockMode('expanded');
+                    }}
+                    onRunAction={runGuideAction}
+                    returnFocus={guideButtonRef.current}
+                />
+            )}
+            <EditorGuideBeacon target={guideBeacon} onDismiss={() => setGuideBeacon(null)} />
             <PublicationDialog
                 key={book.id}
                 book={book}

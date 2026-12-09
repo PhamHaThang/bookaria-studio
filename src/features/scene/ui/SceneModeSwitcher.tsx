@@ -45,6 +45,7 @@ export function SceneModeSwitcher({
             disabled={disabled}
             aria-label="Chế độ làm việc"
             data-slot="toggle-group"
+            data-tour="mode-switcher"
             className="group/toggle-group flex w-fit items-center gap-1 justify-self-center rounded-xl border border-border bg-surface p-1"
         >
             {MODES.map(({ value: mode, label, icon: Icon }) => (
@@ -52,6 +53,7 @@ export function SceneModeSwitcher({
                     key={mode}
                     value={mode}
                     data-slot="toggle-group-item"
+                    data-tour={`mode-${mode}`}
                     aria-controls={`panel-${mode}`}
                     className={cn(toggleVariants(), 'gap-2 px-3 transition-colors duration-200')}
                 >

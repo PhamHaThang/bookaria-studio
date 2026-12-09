@@ -26,10 +26,12 @@ export function SceneWorkbench({
     children,
     hintsVisible = true,
     hints,
+    sidebarForceOpen = false,
 }: {
     children: ReactNode;
     hintsVisible?: boolean;
     hints?: ReactNode;
+    sidebarForceOpen?: boolean;
 }) {
     const [hovered, setHovered] = useState(false);
     const [focused, setFocused] = useState(false);
@@ -46,6 +48,7 @@ export function SceneWorkbench({
             window.removeEventListener('blur', resetHover);
         };
     }, []);
+    const expanded = hovered || focused || sidebarForceOpen;
 
     return (
         <HoverContext.Provider
@@ -68,8 +71,8 @@ export function SceneWorkbench({
         >
             <SidebarProvider
                 data-stable-scroll-overlays
-                open={hovered || focused}
-                data-sidebar-expanded={hovered || focused}
+                open={expanded}
+                data-sidebar-expanded={expanded}
                 onOpenChange={(open) => {
                     clearTimeout(closeTimer.current);
                     setHovered(open);

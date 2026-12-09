@@ -20,6 +20,17 @@ import { BookBlueprintDialog } from '../../book-draft/ui/BookBlueprintDialog';
 import { useBookDraft } from '../../book-draft/ui/book-draft-context';
 import { BookInfoDialog } from '../../books/ui/BookInfoDialog';
 import { PublicationDialog } from '../../publication/ui/PublicationDialog';
+import {
+    EMPTY_BOOK_GUIDE_STEPS,
+    type GuideActionId,
+    type GuideBeaconTarget,
+    type GuideDockMode,
+    getInitialGuideDockMode,
+    setGuideDockDismissed,
+} from '../model/editor-guide';
+import { EditorGuideBeacon } from './EditorGuideBeacon';
+import { EditorGuideChecklist } from './EditorGuideChecklist';
+import { EditorGuideTour } from './EditorGuideTour';
 import { EditorSaveStatus } from './EditorSaveStatus';
 import { NavigationGuard } from './NavigationGuard';
 import { PageStrip } from './PageStrip';
@@ -49,10 +60,17 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
     const [infoBusy, setInfoBusy] = useState(false),
         [infoDirty, setInfoDirty] = useState(false);
     const [help, setHelp] = useState(false),
+        [guideOpen, setGuideOpen] = useState(false),
+        [guideStep, setGuideStep] = useState(0),
+        [guideDockMode, setGuideDockMode] = useState<GuideDockMode>(() =>
+            getInitialGuideDockMode(false),
+        ),
+        [guideBeacon, setGuideBeacon] = useState<GuideBeaconTarget | null>(null),
         [sharing, setSharing] = useState(false);
     const [shareBusy, setShareBusy] = useState(false);
     const [resetting, setResetting] = useState(false);
     const shortcutsAnchor = useRef<HTMLButtonElement | null>(null),
+        guideAnchor = useRef<HTMLButtonElement | null>(null),
         infoAnchor = useRef<HTMLButtonElement | null>(null);
     const blocked = busy || infoBusy || shareBusy || (state.saving && !state.autosaving);
     const firstPageId = book.pages[0]?.id;
@@ -151,6 +169,7 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                             <ActionButton
                                 variant="plain"
                                 ref={infoAnchor}
+                                data-tour="book-info"
                                 aria-label="Thông tin sách"
                                 disabled={blocked || adding}
                                 onClick={() =>
@@ -181,7 +200,10 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                     </fieldset>
                 </div>
                 <SceneModeSwitcher value="properties" disabled onValueChange={() => undefined} />
-                <div className="editor-save-actions flex min-w-0 items-center justify-end gap-3">
+                <div
+                    data-tour="publish-actions"
+                    className="editor-save-actions flex min-w-0 items-center justify-end gap-3"
+                >
                     <EditorSaveStatus
                         dirty={state.dirty}
                         saving={state.saving}
@@ -276,7 +298,10 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                 />
             )}
             {beforeInfo.dialog}
-            <SceneWorkbench hints={<SceneCanvasHints mode="translate" objects={[]} />}>
+            <SceneWorkbench
+                hints={<SceneCanvasHints mode="translate" objects={[]} />}
+                sidebarForceOpen={Boolean(guideBeacon?.expandSidebar)}
+            >
                 <div>
                     <SceneEditorSidebar
                         activePanel="properties"
@@ -284,12 +309,28 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                         pageUnavailable
                         objectLimitReached={false}
                         helpOpen={help}
+                        guideOpen={guideOpen || guideDockMode === 'expanded'}
                         onAdd={() => undefined}
                         onInteractions={() => undefined}
                         onRecognition={() => undefined}
                         onSettings={() => undefined}
                         onShortcuts={() => setHelp(true)}
+                        onGuide={() => {
+                            setHelp(false);
+                            setGuideBeacon(null);
+                            if (guideOpen) {
+                                setGuideOpen(false);
+                                return;
+                            }
+                            if (guideDockMode === 'expanded') {
+                                setGuideDockMode('pill');
+                                return;
+                            }
+                            setGuideDockDismissed(false);
+                            setGuideDockMode('expanded');
+                        }}
                         shortcutsRef={shortcutsAnchor}
+                        guideRef={guideAnchor}
                     />
                 </div>
                 <div
@@ -325,6 +366,7 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                             </EmptyDescription>
                         </EmptyHeader>
                         <Button
+                            data-tour="empty-import"
                             variant="outline"
                             disabled={blocked || state.saving || state.conflict || state.uncertain}
                             onClick={() => setBlueprintOpen(true)}
@@ -333,6 +375,41 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                             Nhập bản thiết kế…
                         </Button>
                     </Empty>
+                    <EditorGuideChecklist
+                        mode={guideDockMode}
+                        progress={{
+                            pageCount: book.pages.length,
+                            objectCount: 0,
+                            interactionCount: 0,
+                            previewVisited: false,
+                            isPublished: Boolean(book.currentVersion),
+                        }}
+                        hidden={guideOpen || blueprintOpen || info || sharing || resetting}
+                        onModeChange={(next) => {
+                            setGuideBeacon(null);
+                            setGuideDockMode(next);
+                        }}
+                        onDismiss={() => {
+                            setGuideBeacon(null);
+                            setGuideDockMode('hidden');
+                            setGuideDockDismissed(true);
+                        }}
+                        onStartTour={() => {
+                            setGuideBeacon(null);
+                            setGuideStep(0);
+                            setGuideOpen(true);
+                        }}
+                        onOpenShortcuts={() => {
+                            setGuideBeacon(null);
+                            setHelp(true);
+                        }}
+                        onRunAction={(action: GuideActionId) => {
+                            setGuideBeacon(null);
+                            if (action === 'open-import') setBlueprintOpen(true);
+                            else if (action === 'open-shortcuts') setHelp(true);
+                        }}
+                        onLocate={(target) => setGuideBeacon(target)}
+                    />
                     <ScenePageDock>
                         <PageStrip
                             book={book}
@@ -353,6 +430,25 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                     returnFocus={shortcutsAnchor.current}
                 />
             )}
+            {guideOpen && (
+                <EditorGuideTour
+                    steps={EMPTY_BOOK_GUIDE_STEPS}
+                    stepIndex={guideStep}
+                    onStepChange={setGuideStep}
+                    onClose={() => setGuideOpen(false)}
+                    onOpenShortcuts={() => setHelp(true)}
+                    onOpenChecklist={() => {
+                        setGuideDockDismissed(false);
+                        setGuideDockMode('expanded');
+                    }}
+                    onRunAction={(action: GuideActionId) => {
+                        if (action === 'open-import') setBlueprintOpen(true);
+                        else if (action === 'open-shortcuts') setHelp(true);
+                    }}
+                    returnFocus={guideAnchor.current}
+                />
+            )}
+            <EditorGuideBeacon target={guideBeacon} onDismiss={() => setGuideBeacon(null)} />
             {sharing && (
                 <PublicationDialog
                     book={book}

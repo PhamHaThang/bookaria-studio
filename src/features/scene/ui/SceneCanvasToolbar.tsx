@@ -40,6 +40,7 @@ export function SceneCanvasToolbar({
 }: Props) {
     return (
         <div
+            data-tour="canvas-toolbar"
             className="canvas-toolbar absolute top-[18px] left-[18px] z-2 flex max-w-[calc(100%_-_var(--inspector-offset,0px)_-_var(--sidebar-toolbar-offset,0px)_-_176px)] translate-x-[var(--sidebar-toolbar-offset,0px)] flex-wrap items-center gap-1 rounded-xl bg-surface p-1 shadow-[0_4px_14px_#00000014] transition-[translate] duration-(--sidebar-motion-duration) ease-(--sidebar-motion-ease) motion-reduce:transition-none [&_button.primary:disabled]:bg-primary [&_button.primary:disabled]:text-primary-foreground [&_button:disabled]:border-transparent"
             role="toolbar"
             aria-label="Công cụ canvas"

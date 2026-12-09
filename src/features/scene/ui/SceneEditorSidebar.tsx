@@ -1,5 +1,6 @@
 import {
     Box,
+    CircleHelp,
     Image,
     Keyboard,
     MousePointer2,
@@ -77,12 +78,15 @@ export function SceneEditorSidebar({
     pageUnavailable = false,
     objectLimitReached,
     helpOpen,
+    guideOpen = false,
     onAdd,
     onInteractions,
     onRecognition,
     onSettings,
     onShortcuts,
+    onGuide,
     shortcutsRef,
+    guideRef,
 }: {
     activeObjectType?: SceneObjectType;
     activePanel: 'properties' | 'interactions' | 'settings' | 'preview';
@@ -90,12 +94,15 @@ export function SceneEditorSidebar({
     pageUnavailable?: boolean;
     objectLimitReached: boolean;
     helpOpen: boolean;
+    guideOpen?: boolean;
     onAdd: (type: SceneObjectType) => void;
     onInteractions: () => void;
     onRecognition: () => void;
     onSettings: () => void;
     onShortcuts: () => void;
+    onGuide?: () => void;
     shortcutsRef: Ref<HTMLButtonElement>;
+    guideRef?: Ref<HTMLButtonElement>;
 }) {
     const { enter, leave, focus, blur } = useSceneSidebarHover();
 
@@ -121,7 +128,10 @@ export function SceneEditorSidebar({
                 id="scene-sidebar-content"
                 className="justify-center-safe gap-2 overscroll-y-contain py-3 group-data-[collapsible=icon]:overflow-y-auto [@media(max-height:700px)]:gap-1 [@media(max-height:700px)]:py-1.5"
             >
-                <SidebarGroup className="shrink-0 px-[calc((var(--sidebar-width-icon)_-_2.5rem)/2)] py-0">
+                <SidebarGroup
+                    data-tour="sidebar-add"
+                    className="shrink-0 px-[calc((var(--sidebar-width-icon)_-_2.5rem)/2)] py-0"
+                >
                     <SidebarSectionLabel>Thêm đối tượng</SidebarSectionLabel>
                     <SidebarGroupContent>
                         <SidebarMenu className={menuClass}>
@@ -152,6 +162,7 @@ export function SceneEditorSidebar({
                             <SidebarMenuItem>
                                 <SidebarMenuButton
                                     type="button"
+                                    data-tour="sidebar-interactions"
                                     className={itemClass}
                                     aria-label="Mở tương tác"
                                     disabled={pageUnavailable}
@@ -166,6 +177,7 @@ export function SceneEditorSidebar({
                             <SidebarMenuItem>
                                 <SidebarMenuButton
                                     type="button"
+                                    data-tour="sidebar-ar-settings"
                                     className={itemClass}
                                     aria-label="Thiết lập AR Marker"
                                     disabled={pageUnavailable}
@@ -213,6 +225,26 @@ export function SceneEditorSidebar({
                                     <span className={labelClass}>Phím tắt</span>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
+                            {onGuide && (
+                                <SidebarMenuItem>
+                                    <SidebarMenuButton
+                                        type="button"
+                                        ref={guideRef}
+                                        className={itemClass}
+                                        aria-label="Hướng dẫn từng bước"
+                                        aria-haspopup="dialog"
+                                        aria-expanded={guideOpen}
+                                        isActive={guideOpen}
+                                        onClick={onGuide}
+                                    >
+                                        <CircleHelp
+                                            strokeWidth={iconStrokeWidth}
+                                            aria-hidden="true"
+                                        />
+                                        <span className={labelClass}>Hướng dẫn</span>
+                                    </SidebarMenuButton>
+                                </SidebarMenuItem>
+                            )}
                         </SidebarMenu>
                     </SidebarGroupContent>
                 </SidebarGroup>
