@@ -1,4 +1,4 @@
-import { CirclePlay, Mic, Music2, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { CirclePlay, FolderOpen, Mic, Music2, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '@/shared/ui/Button';
 import { Button as IconButton } from '@/shared/ui/primitives/button';
@@ -11,8 +11,10 @@ export function PageAudioField({
     currentName,
     currentUrl,
     hasCurrent,
+    canReset,
     loopControl,
     onFile,
+    onPickAsset,
     onRemove,
     onReset,
 }: {
@@ -21,8 +23,10 @@ export function PageAudioField({
     currentName?: string;
     currentUrl?: string;
     hasCurrent: boolean;
+    canReset?: boolean;
     loopControl?: ReactNode;
     onFile: (file: File) => void;
+    onPickAsset: () => void;
     onRemove: () => void;
     onReset: () => void;
 }) {
@@ -40,8 +44,8 @@ export function PageAudioField({
     const label = background ? 'âm thanh nền' : 'lời thuyết minh';
     const Icon = background ? Music2 : Mic;
     const url = file ? localUrl : currentUrl;
-    const name =
-        file?.name || currentName || (hasCurrent ? 'Âm thanh hiện tại' : 'Chọn tệp MP3/WAV');
+    const name = file?.name || currentName || (hasCurrent ? 'Âm thanh hiện tại' : 'Tải MP3/WAV');
+    const resetEnabled = canReset ?? Boolean(file && hasCurrent);
     return (
         <Field className="min-w-0 gap-2" data-page-audio={background ? 'background' : 'narration'}>
             <div className="flex h-7 min-h-7 items-center justify-between gap-3">
@@ -51,17 +55,28 @@ export function PageAudioField({
                 </FieldLabel>
                 {loopControl}
             </div>
-            <div className="flex h-10 min-w-0 items-center gap-3">
+            <div className="flex h-10 min-w-0 items-center gap-1.5">
                 <Button
                     type="button"
                     variant="outline"
-                    className="h-10 min-w-0 flex-1 justify-start"
+                    className="h-10 min-w-0 flex-1 justify-start gap-1.5 px-2.5"
                     aria-label={`Tải ${label} từ máy`}
                     title={name}
                     onClick={() => input.current?.click()}
                 >
-                    <Upload data-icon="inline-start" />
+                    <Upload className="size-4 shrink-0" aria-hidden="true" />
                     <span className="min-w-0 truncate text-left">{name}</span>
+                </Button>
+                <Button
+                    type="button"
+                    variant="default"
+                    className="h-10 shrink-0 gap-1.5 px-2.5"
+                    aria-label={`Chọn ${label} từ tài nguyên`}
+                    title="Chọn từ tài nguyên"
+                    onClick={onPickAsset}
+                >
+                    <FolderOpen className="size-4 shrink-0" aria-hidden="true" />
+                    <span>Tài nguyên</span>
                 </Button>
                 <IconButton
                     type="button"
@@ -69,7 +84,7 @@ export function PageAudioField({
                     size="icon-sm"
                     aria-label={`Giữ ${label} hiện tại`}
                     title="Giữ tệp hiện tại"
-                    disabled={!file || !hasCurrent}
+                    disabled={!resetEnabled}
                     onClick={onReset}
                 >
                     <RotateCcw />

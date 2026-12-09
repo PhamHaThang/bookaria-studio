@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Eye, ImagePlus, RotateCcw } from 'lucide-react';
+import { Eye, FolderOpen, ImagePlus, RotateCcw } from 'lucide-react';
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { BufferedInput } from '@/shared/ui/BufferedTextInput';
@@ -48,6 +48,7 @@ import {
     pageAudioRequest,
     uploadPageAudio,
 } from '../model/page-audio-upload';
+import { AssetPicker } from './AssetPicker';
 import { PageAudioField } from './PageAudioField';
 
 export type PageSettingsEditorHandle = {
@@ -97,9 +98,11 @@ export function PageSettingsEditor({
         previewButton = useRef<HTMLButtonElement>(null);
     const checkpoint = useRef<UploadCheckpoint | null>(null);
     const [imageFile, setImageFile] = useState<File | null>(null);
+    const [pickedImage, setPickedImage] = useState<Asset | null>(null);
     const [filePreview, setFilePreview] = useState<string | null>(null);
     const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
     const [imagePreview, setImagePreview] = useState(false);
+    const [picker, setPicker] = useState<'image' | PageAudioKey | null>(null);
     const [backgroundImage, setBackgroundImage] = useState<Asset | null>(null);
     const [stage, setStage] = useState<string | null>(null),
         [progress, setProgress] = useState(0);
@@ -110,10 +113,12 @@ export function PageSettingsEditor({
         alive = useRef(true);
     const patch = settingsPatch(base, draft);
     const titleDirty = title.trim() !== baseTitle.trim();
+    const pendingImageUrl = filePreview || pickedImage?.url || null;
+    const hasPendingImage = imageFile !== null || pickedImage !== null;
     const dirty =
         titleDirty ||
         Object.keys(patch).length > 0 ||
-        imageFile !== null ||
+        hasPendingImage ||
         Object.keys(audioFiles).length > 0;
     useEffect(() => {
         alive.current = true;
@@ -154,15 +159,16 @@ export function PageSettingsEditor({
             for (const audio of form.current?.querySelectorAll('audio') ?? []) audio.pause();
     }, [active]);
     useEffect(() => {
-        onDraftChange({ title, imageUrl: filePreview, lighting: draft.lighting });
+        onDraftChange({ title, imageUrl: pendingImageUrl, lighting: draft.lighting });
         return () => onDraftChange(null);
-    }, [title, filePreview, draft.lighting, onDraftChange]);
+    }, [title, pendingImageUrl, draft.lighting, onDraftChange]);
     function update<K extends keyof PageSettings>(key: K, value: PageSettings[K]) {
         setDraft((current) => ({ ...current, [key]: value }));
         setError(null);
     }
     function resetImage() {
         setImageFile(null);
+        setPickedImage(null);
         setBackgroundImage(null);
         checkpoint.current = null;
         setError(null);
@@ -185,7 +191,7 @@ export function PageSettingsEditor({
         setError(null);
     }
     function confirmLeave(action: () => void) {
-        if (guard.current || busy || imagePreview || leaving) return;
+        if (guard.current || busy || imagePreview || leaving || picker) return;
         if (!dirty) {
             action();
             return;
@@ -266,10 +272,15 @@ export function PageSettingsEditor({
                 parsed[key] = asset.id;
             }
             const delta = settingsPatch(base, parsed);
-            if (imageFile) {
+            const savedAudioAssets: Record<string, Asset> = { ...uploadedAudio };
+            for (const key of ['backgroundAudioAssetId', 'narrationAssetId'] as const) {
+                const id = parsed[key];
+                if (id && chosen[id]) savedAudioAssets[id] = chosen[id];
+            }
+            if (imageFile || pickedImage) {
                 setProgress(0);
-                let ready = backgroundImage;
-                if (!ready) {
+                let ready = pickedImage ?? backgroundImage;
+                if (!ready && imageFile) {
                     const result = await runAssetUpload({
                         api: assetsApi,
                         transfer: uploadFile,
@@ -310,6 +321,7 @@ export function PageSettingsEditor({
                     void cache.invalidateQueries({ queryKey: profileKey(user?.id || '') });
                 }
                 setStage('Đang thay ảnh nền…');
+                if (!ready) throw new ContractError();
                 await onReplaceImage(ready, {
                     signal: active.signal,
                     onStage: (value) => {
@@ -337,7 +349,7 @@ export function PageSettingsEditor({
                 resetImage();
             }
             if (bookDraft) {
-                for (const asset of Object.values(uploadedAudio)) bookDraft.registerAsset(asset);
+                for (const asset of Object.values(savedAudioAssets)) bookDraft.registerAsset(asset);
                 bookDraft.patchPage(page.id, { title: title.trim() || null, settings: parsed });
                 setBase(parsed);
                 setDraft(parsed);
@@ -367,7 +379,7 @@ export function PageSettingsEditor({
                               assets: {
                                   ...current.assets,
                                   ...Object.fromEntries(
-                                      Object.entries(uploadedAudio).map(([id, asset]) => [
+                                      Object.entries(savedAudioAssets).map(([id, asset]) => [
                                           id,
                                           {
                                               type: asset.type,
@@ -458,11 +470,11 @@ export function PageSettingsEditor({
                                     onClick={() => setImagePreview(true)}
                                 >
                                     <img
-                                        src={filePreview || page.image.url}
+                                        src={pendingImageUrl || page.image.url}
                                         alt="Ảnh nền trang sách"
                                         className="size-full object-contain transition-transform duration-200 ease-out group-hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none"
                                         onLoad={(event) => {
-                                            if (imageFile)
+                                            if (hasPendingImage)
                                                 setImageSize({
                                                     width: event.currentTarget.naturalWidth,
                                                     height: event.currentTarget.naturalHeight,
@@ -480,28 +492,47 @@ export function PageSettingsEditor({
                                 </IconButton>
                                 <div className="flex min-w-0 flex-1 flex-col gap-3">
                                     <div className="flex min-w-0 flex-col gap-1">
-                                        <p className="m-0 truncate text-sm" title={imageFile?.name}>
-                                            {imageFile?.name || 'Ảnh nền hiện tại'}
+                                        <p
+                                            className="m-0 truncate text-sm"
+                                            title={imageFile?.name || pickedImage?.name}
+                                        >
+                                            {imageFile?.name ||
+                                                pickedImage?.name ||
+                                                'Ảnh nền hiện tại'}
                                         </p>
                                         <p className="m-0 text-muted-foreground text-xs">
-                                            {imageFile
-                                                ? imageSize
-                                                    ? `${imageSize.width} × ${imageSize.height} px`
-                                                    : 'Đang đọc ảnh…'
+                                            {hasPendingImage
+                                                ? pickedImage?.meta.width &&
+                                                  pickedImage?.meta.height
+                                                    ? `${pickedImage.meta.width} × ${pickedImage.meta.height} px`
+                                                    : imageSize
+                                                      ? `${imageSize.width} × ${imageSize.height} px`
+                                                      : 'Đang đọc ảnh…'
                                                 : `${page.image.width} × ${page.image.height} px`}
                                         </p>
                                     </div>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
                                         <Button
                                             type="button"
                                             variant="outline"
-                                            className="h-10"
+                                            size="sm"
+                                            className="h-9 gap-1.5"
                                             onClick={() => imageInput.current?.click()}
                                         >
-                                            <ImagePlus data-icon="inline-start" />
-                                            Đổi ảnh nền
+                                            <ImagePlus className="size-4" />
+                                            Tải từ máy
                                         </Button>
-                                        {imageFile && (
+                                        <Button
+                                            type="button"
+                                            variant="default"
+                                            size="sm"
+                                            className="h-9 gap-1.5"
+                                            onClick={() => setPicker('image')}
+                                        >
+                                            <FolderOpen className="size-4" />
+                                            Tài nguyên
+                                        </Button>
+                                        {hasPendingImage && (
                                             <IconButton
                                                 type="button"
                                                 variant="plain"
@@ -513,7 +544,7 @@ export function PageSettingsEditor({
                                             </IconButton>
                                         )}
                                     </div>
-                                    {imageFile && (
+                                    {hasPendingImage && (
                                         <FieldDescription className="m-0 text-xs">
                                             Ảnh mới chưa được lưu
                                             {page.markerMode === 'CUSTOM_MARKER'
@@ -541,6 +572,7 @@ export function PageSettingsEditor({
                                 try {
                                     uploadRequest(file, 'PAGE_IMAGE');
                                     setImageFile(file);
+                                    setPickedImage(null);
                                     setBackgroundImage(null);
                                     checkpoint.current = null;
                                     setError(null);
@@ -599,6 +631,10 @@ export function PageSettingsEditor({
                                                     }
                                                     file={audioFiles[key]}
                                                     hasCurrent={Boolean(assetId)}
+                                                    canReset={Boolean(
+                                                        (audioFiles[key] && assetId) ||
+                                                            (base[key] && draft[key] !== base[key]),
+                                                    )}
                                                     currentName={
                                                         assetId ? chosen[assetId]?.name : undefined
                                                     }
@@ -608,6 +644,7 @@ export function PageSettingsEditor({
                                                               page.assets[assetId]?.url
                                                             : undefined
                                                     }
+                                                    onPickAsset={() => setPicker(key)}
                                                     onFile={(file) => {
                                                         try {
                                                             pageAudioRequest(file);
@@ -623,7 +660,12 @@ export function PageSettingsEditor({
                                                             toast.error(errorMessage(cause));
                                                         }
                                                     }}
-                                                    onReset={() => resetAudio(key)}
+                                                    onReset={() => {
+                                                        resetAudio(key);
+                                                        if (draft[key] !== base[key]) {
+                                                            update(key, base[key]);
+                                                        }
+                                                    }}
                                                     onRemove={() => {
                                                         resetAudio(key);
                                                         update(key, null);
@@ -717,16 +759,46 @@ export function PageSettingsEditor({
                     <DialogHeader className="gap-1.5 pr-10">
                         <DialogTitle className="m-0">Xem ảnh nền</DialogTitle>
                         <DialogDescription className="m-0 truncate">
-                            {imageFile?.name || `Ảnh nền trang ${page.orderIndex + 1}`}
+                            {imageFile?.name ||
+                                pickedImage?.name ||
+                                `Ảnh nền trang ${page.orderIndex + 1}`}
                         </DialogDescription>
                     </DialogHeader>
                     <img
-                        src={filePreview || page.image.url}
+                        src={pendingImageUrl || page.image.url}
                         alt="Xem đầy đủ ảnh nền trang"
                         className="max-h-[calc(100dvh-180px)] w-full object-contain"
                     />
                 </DialogContent>
             </Dialog>
+            {picker && (
+                <AssetPicker
+                    type={picker === 'image' ? 'IMAGE' : 'AUDIO'}
+                    initialScope="mine"
+                    selectedAssetId={
+                        picker === 'image'
+                            ? pickedImage?.id || page.image.assetId
+                            : (draft[picker] ?? undefined)
+                    }
+                    chooseLabel={picker === 'image' ? 'Chọn ảnh nền' : 'Chọn âm thanh'}
+                    onClose={() => setPicker(null)}
+                    onChoose={(asset) => {
+                        if (picker === 'image') {
+                            setPickedImage(asset);
+                            setImageFile(null);
+                            setBackgroundImage(null);
+                            checkpoint.current = null;
+                            setImageSize(null);
+                            setError(null);
+                        } else {
+                            resetAudio(picker);
+                            setChosen((current) => ({ ...current, [asset.id]: asset }));
+                            update(picker, asset.id);
+                        }
+                        setPicker(null);
+                    }}
+                />
+            )}
             {leaving && (
                 <ConfirmationDialog
                     title="Lưu thiết lập trước khi rời?"
