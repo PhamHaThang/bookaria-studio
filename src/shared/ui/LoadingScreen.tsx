@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useState } from 'react';
+import { type ReactNode, useContext, useLayoutEffect } from 'react';
 import { cn } from '../lib/cn';
 import { Boki } from './Boki';
 import { RouteLoadingContext } from './route-loading-context';
@@ -19,12 +19,6 @@ export function LoadingScreen({
     while (owner && owner.fullScreen !== fullScreen) owner = owner.parent;
     const delegate = owner?.claim;
     useLayoutEffect(() => delegate?.(), [delegate]);
-    const [showMascot, setShowMascot] = useState(false);
-    useEffect(() => {
-        if (delegate) return;
-        const timer = setTimeout(() => setShowMascot(true), 200);
-        return () => clearTimeout(timer);
-    }, [delegate]);
     if (delegate) return null;
     const mascotSize = 80;
     return (
@@ -44,7 +38,7 @@ export function LoadingScreen({
                 className="flex shrink-0 items-center justify-center"
                 style={{ width: mascotSize, height: mascotSize }}
             >
-                {showMascot && <Boki state="loading" size={mascotSize} animate />}
+                <Boki state="loading" size={mascotSize} animate />
             </div>
             <div className="flex max-w-md flex-col items-center gap-4">
                 <p className="m-0 text-balance text-muted-foreground text-sm leading-[22px]">

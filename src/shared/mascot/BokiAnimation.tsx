@@ -29,15 +29,25 @@ export default function BokiAnimation({
     useEffect(() => {
         if (!followPointer || paused || !host.current) return;
         const node = host.current;
-        const face = node.querySelector<SVGGElement>('[data-part="face"]');
-        if (!face) return;
-        // Move just the eyes. Feeding each pointer sample into Avatar wakes the entire renderer.
-        face.style.transition = 'transform 140ms ease-out';
+        let currentFace: SVGGElement | null = null;
+        const resolveFace = () => {
+            const next = node.querySelector<SVGGElement>('[data-part="face"]');
+            if (next && next !== currentFace) {
+                currentFace?.style.removeProperty('transition');
+                currentFace?.style.removeProperty('transform');
+                // Move just the eyes. Feeding each pointer sample into Avatar wakes the entire renderer.
+                next.style.transition = 'transform 140ms ease-out';
+                currentFace = next;
+            }
+            return next;
+        };
         let frame: number | undefined;
         let point: { x: number; y: number } | undefined;
         const update = () => {
             frame = undefined;
             if (!point) return;
+            const face = resolveFace();
+            if (!face) return;
             const [x, y] = pointerLook(point.x, point.y, node.getBoundingClientRect(), {
                 width: innerWidth,
                 height: innerHeight,
@@ -55,15 +65,17 @@ export default function BokiAnimation({
             if (frame !== undefined) cancelAnimationFrame(frame);
             frame = undefined;
             point = undefined;
-            face.style.removeProperty('transform');
+            const face = currentFace ?? node.querySelector<SVGGElement>('[data-part="face"]');
+            face?.style.removeProperty('transform');
         };
         window.addEventListener('pointermove', move, { passive: true });
         window.addEventListener('blur', reset);
         document.documentElement.addEventListener('pointerleave', reset);
         return () => {
             if (frame !== undefined) cancelAnimationFrame(frame);
-            face.style.removeProperty('transition');
-            face.style.removeProperty('transform');
+            const face = currentFace ?? node.querySelector<SVGGElement>('[data-part="face"]');
+            face?.style.removeProperty('transition');
+            face?.style.removeProperty('transform');
             window.removeEventListener('pointermove', move);
             window.removeEventListener('blur', reset);
             document.documentElement.removeEventListener('pointerleave', reset);

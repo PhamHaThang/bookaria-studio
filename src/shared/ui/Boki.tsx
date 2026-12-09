@@ -13,6 +13,41 @@ import { type MascotState, mascotMotion, taskStates } from '../mascot/motion';
 import { useTheme } from '../theme/ThemeProvider';
 
 const Animation = lazy(() => import('../mascot/BokiAnimation'));
+
+// Dùng chung 1 MutationObserver gom theo rAF để mọi <Boki animate> không quét toàn DOM mỗi lần render.
+const overlaySubscribers = new Set<() => void>();
+let sharedOverlayObserver: MutationObserver | null = null;
+let overlayFrame: number | null = null;
+
+function subscribeOverlayChanges(listener: () => void) {
+    overlaySubscribers.add(listener);
+    if (!sharedOverlayObserver && typeof document !== 'undefined' && document.body) {
+        sharedOverlayObserver = new MutationObserver(() => {
+            if (overlayFrame !== null) return;
+            overlayFrame = requestAnimationFrame(() => {
+                overlayFrame = null;
+                for (const notify of overlaySubscribers) notify();
+            });
+        });
+        sharedOverlayObserver.observe(document.body, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ['open', 'data-state', 'inert'],
+        });
+    }
+    return () => {
+        overlaySubscribers.delete(listener);
+        if (overlaySubscribers.size === 0) {
+            if (overlayFrame !== null) {
+                cancelAnimationFrame(overlayFrame);
+                overlayFrame = null;
+            }
+            sharedOverlayObserver?.disconnect();
+            sharedOverlayObserver = null;
+        }
+    };
+}
 type Props = {
     state?: MascotState;
     size?: number;
@@ -47,8 +82,19 @@ function StaticImage({
     theme: 'light' | 'dark';
     loadingMotion?: boolean;
 }) {
+    const animatedLoading = state === 'loading' && loadingMotion;
     return (
         <img
+            ref={(img) => {
+                if (!img) return;
+                if (animatedLoading) {
+                    if (img.complete && !img.dataset.loadingStarted) {
+                        img.dataset.loadingStarted = String(performance.now());
+                    }
+                } else {
+                    delete img.dataset.loadingStarted;
+                }
+            }}
             src={`/brand/mascot/${theme}-${state === 'loading' ? (loadingMotion ? 'loading-loop' : 'loading-poster') : state}.svg`}
             alt=""
             width={size}
@@ -57,9 +103,13 @@ function StaticImage({
             draggable={false}
             decoding="async"
             onLoad={
-                state === 'loading' && loadingMotion
+                animatedLoading
                     ? (event) => {
-                          event.currentTarget.dataset.loadingStarted = String(performance.now());
+                          if (!event.currentTarget.dataset.loadingStarted) {
+                              event.currentTarget.dataset.loadingStarted = String(
+                                  performance.now(),
+                              );
+                          }
                       }
                     : undefined
             }
@@ -157,20 +207,13 @@ function Motion({
             setVisible(entry.isIntersecting),
         );
         intersection.observe(node);
-        // Observe overlay visibility only; avatar path updates never retrigger this observer.
-        const overlay = new MutationObserver(sync);
-        overlay.observe(document.body, {
-            subtree: true,
-            childList: true,
-            attributes: true,
-            attributeFilter: ['open', 'data-state', 'inert'],
-        });
+        const unsubscribeOverlay = subscribeOverlayChanges(sync);
         media.addEventListener('change', sync);
         document.addEventListener('visibilitychange', sync);
         sync();
         return () => {
             intersection.disconnect();
-            overlay.disconnect();
+            unsubscribeOverlay();
             media.removeEventListener('change', sync);
             document.removeEventListener('visibilitychange', sync);
         };

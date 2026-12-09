@@ -1,5 +1,8 @@
 /** The authored SVG returns to its opening idle pose every 4.8 seconds. */
 export const LOADING_CYCLE_MS = 4800;
+/** At 4.1s (keyTime 0.8542) the progress ring has fully morphed back into Boki. */
+export const LOADING_COMPLETE_MS = 4100;
+export const FADE_OUT_MS = 180;
 
 export function finishLoadingAnimation(host: HTMLElement | null, done: () => void) {
     const media = matchMedia('(prefers-reduced-motion: reduce)');
@@ -33,12 +36,16 @@ export function finishLoadingAnimation(host: HTMLElement | null, done: () => voi
     media.addEventListener('change', skip);
     document.addEventListener('visibilitychange', skip);
     const elapsed = Math.max(0, performance.now() - started);
-    timer = setTimeout(
-        () => {
-            host?.setAttribute('data-loading-completing', '');
-            timer = setTimeout(complete, 180);
-        },
-        LOADING_CYCLE_MS - (elapsed % LOADING_CYCLE_MS),
-    );
+    const phase = elapsed % LOADING_CYCLE_MS;
+    const waitMs = phase < LOADING_COMPLETE_MS ? LOADING_COMPLETE_MS - phase : 0;
+    const startFade = () => {
+        host?.setAttribute('data-loading-completing', '');
+        timer = setTimeout(complete, FADE_OUT_MS);
+    };
+    if (waitMs <= 0) {
+        startFade();
+    } else {
+        timer = setTimeout(startFade, waitMs);
+    }
     return clean;
 }
