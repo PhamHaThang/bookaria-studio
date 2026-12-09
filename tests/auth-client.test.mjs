@@ -167,21 +167,22 @@ test('failed server logout preserves the session for retry', async (t) => {
 test('reset password accepts empty 204 and clears local auth', async (t) => {
     const { auth } = await fixture(t);
     await login(auth);
-    await auth.resetPassword('token', 'password123');
+    await auth.resetPassword('token', 'Password1!');
     assert.equal(auth.store.getState().status, 'anonymous');
 });
-test('new passwords enforce UTF-8 byte limit and confirmation', () => {
-    assert.equal(validateNewPassword('ế'.repeat(24), 'ế'.repeat(24)), null);
+test('new passwords enforce UTF-8 byte limit, complexity and confirmation', () => {
+    assert.equal(validateNewPassword(`Ế1!${'ế'.repeat(22)}`, `Ế1!${'ế'.repeat(22)}`), null);
     assert.equal(
-        validateNewPassword('ế'.repeat(25), 'ế'.repeat(25)),
+        validateNewPassword(`Ế1!${'ế'.repeat(23)}`, `Ế1!${'ế'.repeat(23)}`),
         'Mật khẩu quá dài, vui lòng rút ngắn lại.',
     );
-    assert.equal(validateNewPassword('a'.repeat(72), 'a'.repeat(72)), null);
+    assert.equal(validateNewPassword(`Aa1!${'a'.repeat(68)}`, `Aa1!${'a'.repeat(68)}`), null);
     assert.equal(
-        validateNewPassword('a'.repeat(73), 'a'.repeat(73)),
+        validateNewPassword(`Aa1!${'a'.repeat(69)}`, `Aa1!${'a'.repeat(69)}`),
         'Mật khẩu quá dài, vui lòng rút ngắn lại.',
     );
-    assert.ok(validateNewPassword('password123', 'other'));
+    assert.ok(validateNewPassword('password123', 'password123'));
+    assert.ok(validateNewPassword('Password1!', 'other'));
 });
 test('return path stays within protected Studio, account and Admin routes', () => {
     for (const path of ['https://example.com', '//example.com', '/login', '/books\\evil'])

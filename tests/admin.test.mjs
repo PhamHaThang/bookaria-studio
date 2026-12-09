@@ -295,7 +295,7 @@ test('admin user create validation rules enforce valid email, password and displ
         AdminCreateUserBodySchema.safeParse({
             displayName: 'Test',
             email: 'not-an-email',
-            password: 'password123',
+            password: 'Password1!',
         }).success,
         false,
     );
@@ -309,7 +309,7 @@ test('admin user create validation rules enforce valid email, password and displ
     );
     assert.equal(
         AdminCreateUserBodySchema.safeParse({
-            displayName: '',
+            displayName: 'Test',
             email: 'test@example.com',
             password: 'password123',
         }).success,
@@ -317,9 +317,17 @@ test('admin user create validation rules enforce valid email, password and displ
     );
     assert.equal(
         AdminCreateUserBodySchema.safeParse({
+            displayName: '',
+            email: 'test@example.com',
+            password: 'Password1!',
+        }).success,
+        false,
+    );
+    assert.equal(
+        AdminCreateUserBodySchema.safeParse({
             displayName: 'Test User',
             email: 'test@example.com',
-            password: 'password123',
+            password: 'Password1!',
         }).success,
         true,
     );
