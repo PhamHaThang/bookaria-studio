@@ -11,7 +11,7 @@ import {
     Search,
     SearchX,
 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { assetKeys, assetsApi } from '@/features/assets';
 import { useAuth } from '@/features/auth';
@@ -121,6 +121,7 @@ function SketchfabGridSkeleton() {
 export interface SketchfabImportModalProps {
     isOpen: boolean;
     mode?: 'library' | 'personal';
+    initialQuery?: string;
     onClose: () => void;
     onImportQueued?: (asset: QueuedLibraryUpload) => void;
 }
@@ -128,6 +129,7 @@ export interface SketchfabImportModalProps {
 export function SketchfabImportModal({
     isOpen,
     mode = 'library',
+    initialQuery,
     onClose,
     onImportQueued,
 }: SketchfabImportModalProps) {
@@ -142,6 +144,21 @@ export function SketchfabImportModal({
     const [maxFaces, setMaxFaces] = useState('50000');
     const [animatedOnly, setAnimatedOnly] = useState(false);
     const [cursor, setCursor] = useState<string | undefined>(undefined);
+    const wasOpenRef = useRef(false);
+
+    useEffect(() => {
+        const justOpened = isOpen && !wasOpenRef.current;
+        wasOpenRef.current = isOpen;
+        if (!justOpened || initialQuery === undefined) return;
+        const next = initialQuery.trim();
+        setSearchDraft(next);
+        setSubmittedQuery(next);
+        setCursor(undefined);
+        setSelectedModel(null);
+        setShowEmbedPreview(false);
+        setFieldErrors({});
+        setApiError(null);
+    }, [isOpen, initialQuery]);
 
     // Bước 2: Xem trước & xác nhận metadata
     const [selectedModel, setSelectedModel] = useState<SketchfabModel | null>(null);

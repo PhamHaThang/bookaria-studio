@@ -43,6 +43,7 @@ import {
     useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { SketchfabImportModal } from '@/features/admin/components/SketchfabImportModal';
 import { apiClient } from '@/shared/api/client';
 import { errorMessage } from '@/shared/api/errors';
 import type {
@@ -124,6 +125,7 @@ import {
     SelectGroup,
     SelectItem,
     SelectLabel,
+    SelectSeparator,
     SelectTrigger,
     SelectValue,
 } from '@/shared/ui/primitives/select';
@@ -1014,6 +1016,11 @@ function AssistantChat({
     const [error, setError] = useState('');
     const [confirmRemoval, setConfirmRemoval] = useState<string>();
     const [narrationOpen, setNarrationOpen] = useState(false);
+    const [sketchfabDialog, setSketchfabDialog] = useState<{ open: boolean; query: string }>({
+        open: false,
+        query: '',
+    });
+    const openSketchfab = (query = '') => setSketchfabDialog({ open: true, query: query.trim() });
     const [previewAsset, setPreviewAsset] = useState<AiChoiceAsset | null>(null);
     const [preview, setPreview] = useState<{
         scene: Scene;
@@ -2255,9 +2262,14 @@ function AssistantChat({
                                                                                   ),
                                                                           )
                                                                         : [];
+                                                                const sketchfabQuery =
+                                                                    'sketchfabQuery' in resultData
+                                                                        ? resultData.sketchfabQuery
+                                                                        : undefined;
                                                                 if (
                                                                     !choiceAssets.length &&
-                                                                    !remainingChoices.length
+                                                                    !remainingChoices.length &&
+                                                                    !sketchfabQuery
                                                                 ) {
                                                                     return null;
                                                                 }
@@ -2315,6 +2327,33 @@ function AssistantChat({
                                                                                         </Button>
                                                                                     ),
                                                                                 )}
+                                                                            </div>
+                                                                        )}
+                                                                        {sketchfabQuery && (
+                                                                            <div className="flex flex-wrap gap-2">
+                                                                                <Button
+                                                                                    type="button"
+                                                                                    variant="outline"
+                                                                                    size="sm"
+                                                                                    className="h-auto min-h-8 gap-1.5 whitespace-normal text-left"
+                                                                                    disabled={
+                                                                                        pending ||
+                                                                                        disabled
+                                                                                    }
+                                                                                    onClick={() =>
+                                                                                        openSketchfab(
+                                                                                            sketchfabQuery,
+                                                                                        )
+                                                                                    }
+                                                                                >
+                                                                                    <Box
+                                                                                        className="size-3.5 shrink-0"
+                                                                                        aria-hidden="true"
+                                                                                    />
+                                                                                    Tìm “
+                                                                                    {sketchfabQuery}
+                                                                                    ” trên Sketchfab
+                                                                                </Button>
                                                                             </div>
                                                                         )}
                                                                     </div>
@@ -2522,19 +2561,37 @@ function AssistantChat({
                                         </Button>
                                     ))}
                                     {pickerSource === 'library' && (
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            className="ml-auto gap-1.5"
-                                            onClick={() => {
-                                                setPickerOpen(false);
-                                                setNarrationOpen(true);
-                                            }}
-                                        >
-                                            <AudioLines className="size-3.5" aria-hidden="true" />
-                                            Tạo lời đọc
-                                        </Button>
+                                        <div className="ml-auto flex items-center gap-1">
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                className="gap-1.5"
+                                                onClick={() => {
+                                                    setPickerOpen(false);
+                                                    openSketchfab(pickerQuery);
+                                                }}
+                                            >
+                                                <Box className="size-3.5" aria-hidden="true" />
+                                                Sketchfab
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                className="gap-1.5"
+                                                onClick={() => {
+                                                    setPickerOpen(false);
+                                                    setNarrationOpen(true);
+                                                }}
+                                            >
+                                                <AudioLines
+                                                    className="size-3.5"
+                                                    aria-hidden="true"
+                                                />
+                                                Tạo lời đọc
+                                            </Button>
+                                        </div>
                                     )}
                                 </fieldset>
                                 <div className="shrink-0 px-3 pb-2">
@@ -2817,6 +2874,7 @@ function AssistantChat({
                                 <SelectGroup>
                                     <SelectItem value="page">Trang hiện tại</SelectItem>
                                 </SelectGroup>
+                                <SelectSeparator />
                                 <SelectGroup>
                                     <SelectLabel>Chỉnh sửa luồng</SelectLabel>
                                     {session.targetRuleId && !targetRule && (
@@ -2824,24 +2882,37 @@ function AssistantChat({
                                             Luồng đã bị xóa
                                         </SelectItem>
                                     )}
-                                    {scene.interactions.map((rule, index) => (
-                                        <SelectItem key={rule.id} value={`rule:${rule.id}`}>
-                                            {rule.name || `Luồng ${index + 1}`}
-                                        </SelectItem>
-                                    ))}
-                                </SelectGroup>
-                                {(scene.objects.length > 0 || session.targetObjectId) && (
-                                    <SelectGroup>
-                                        <SelectLabel>Chỉnh đối tượng</SelectLabel>
-                                        {session.targetObjectId && !targetObject && (
-                                            <SelectItem
-                                                value={`object:${session.targetObjectId}`}
-                                                disabled
-                                            >
-                                                Đối tượng đã bị xóa
+                                    {scene.interactions.length === 0 &&
+                                    !(session.targetRuleId && !targetRule) ? (
+                                        <p className="m-0 px-2 py-1.5 text-muted-foreground/80 text-xs">
+                                            Chưa có luồng tương tác nào
+                                        </p>
+                                    ) : (
+                                        scene.interactions.map((rule, index) => (
+                                            <SelectItem key={rule.id} value={`rule:${rule.id}`}>
+                                                {rule.name || `Luồng ${index + 1}`}
                                             </SelectItem>
-                                        )}
-                                        {scene.objects.map((object, index) => (
+                                        ))
+                                    )}
+                                </SelectGroup>
+                                <SelectSeparator />
+                                <SelectGroup>
+                                    <SelectLabel>Chỉnh đối tượng</SelectLabel>
+                                    {session.targetObjectId && !targetObject && (
+                                        <SelectItem
+                                            value={`object:${session.targetObjectId}`}
+                                            disabled
+                                        >
+                                            Đối tượng đã bị xóa
+                                        </SelectItem>
+                                    )}
+                                    {scene.objects.length === 0 &&
+                                    !(session.targetObjectId && !targetObject) ? (
+                                        <p className="m-0 px-2 py-1.5 text-muted-foreground/80 text-xs">
+                                            Chưa có đối tượng nào trên trang
+                                        </p>
+                                    ) : (
+                                        scene.objects.map((object, index) => (
                                             <SelectItem
                                                 key={object.id}
                                                 value={`object:${object.id}`}
@@ -2850,9 +2921,9 @@ function AssistantChat({
                                                 {choices[index]?.label ?? objectName(object)}
                                                 {object.locked ? ' (đã khóa)' : ''}
                                             </SelectItem>
-                                        ))}
-                                    </SelectGroup>
-                                )}
+                                        ))
+                                    )}
+                                </SelectGroup>
                             </SelectContent>
                         </Select>
                         <Tooltip>
@@ -3209,6 +3280,18 @@ function AssistantChat({
                         );
                     }
                     requestAnimationFrame(() => composer.current?.focus());
+                }}
+            />
+            <SketchfabImportModal
+                isOpen={sketchfabDialog.open}
+                mode="personal"
+                initialQuery={sketchfabDialog.query}
+                onClose={() => {
+                    setSketchfabDialog((current) => ({ ...current, open: false }));
+                    requestAnimationFrame(() => composer.current?.focus());
+                }}
+                onImportQueued={() => {
+                    void queryClient.invalidateQueries({ queryKey: ['assistant-library'] });
                 }}
             />
         </>
