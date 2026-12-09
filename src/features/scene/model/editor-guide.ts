@@ -282,7 +282,7 @@ export const EDITOR_GUIDE_STEPS: readonly EditorGuideStep[] = [
         ensureDesignPanel: true,
         padding: 8,
         actionId: 'add-model',
-        actionLabel: 'Thử thêm mô hình 3D',
+        actionLabel: 'Thêm 3D',
     },
     {
         id: 'canvas-controls',
@@ -322,7 +322,7 @@ export const EDITOR_GUIDE_STEPS: readonly EditorGuideStep[] = [
         ensureDesignPanel: true,
         padding: 8,
         actionId: 'open-ar-marker',
-        actionLabel: 'Mở thiết lập AR Marker',
+        actionLabel: 'AR Marker',
     },
     {
         id: 'interactions',
@@ -337,7 +337,7 @@ export const EDITOR_GUIDE_STEPS: readonly EditorGuideStep[] = [
         ensureDesignPanel: true,
         padding: 6,
         actionId: 'open-interactions',
-        actionLabel: 'Mở trình Tương tác',
+        actionLabel: 'Tương tác',
     },
     {
         id: 'boki-assistant',
@@ -361,7 +361,7 @@ export const EDITOR_GUIDE_STEPS: readonly EditorGuideStep[] = [
         placement: 'bottom',
         padding: 6,
         actionId: 'open-preview',
-        actionLabel: 'Mở Xem trước',
+        actionLabel: 'Xem trước',
     },
 ];
 
@@ -387,7 +387,7 @@ export const EMPTY_BOOK_GUIDE_STEPS: readonly EditorGuideStep[] = [
         placement: 'top',
         padding: 8,
         actionId: 'open-import',
-        actionLabel: 'Mở nhập bản thiết kế',
+        actionLabel: 'Nhập thiết kế',
     },
     {
         id: 'empty-book-info',

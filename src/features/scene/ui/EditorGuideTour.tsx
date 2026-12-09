@@ -13,7 +13,6 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { cn } from '@/shared/lib/cn';
 import { Button } from '@/shared/ui/primitives/button';
-import { Kbd, KbdGroup } from '@/shared/ui/primitives/kbd';
 import { Separator } from '@/shared/ui/primitives/separator';
 import {
     computeGuideCardPosition,
@@ -26,8 +25,9 @@ import {
 
 const CARD_WIDTH = 380;
 const DEFAULT_CARD_HEIGHT = 272;
-const ACTION_BTN_CLASS = 'h-8 min-h-8 gap-1.5 rounded-lg px-2.5 py-0 text-xs';
-const ICON_BTN_CLASS = 'size-7 min-h-7 rounded-lg p-0 text-muted-foreground hover:text-foreground';
+const ACTION_BTN_CLASS = 'h-7 min-h-7! gap-1.5 rounded-lg! px-2.5! py-0! text-xs!';
+const ICON_BTN_CLASS =
+    'size-7 min-h-7! rounded-lg! p-0! text-muted-foreground hover:text-foreground';
 
 export function EditorGuideTour({
     steps,
@@ -246,7 +246,7 @@ export function EditorGuideTour({
                                 type="button"
                                 variant="ghost"
                                 size="xs"
-                                className="h-7 min-h-7 gap-1.5 rounded-lg px-2 py-0 text-muted-foreground text-xs hover:text-foreground"
+                                className="h-7 min-h-7! gap-1.5 rounded-lg! px-2! py-0! text-muted-foreground text-xs! hover:text-foreground"
                                 onClick={() => {
                                     onClose();
                                     onOpenChecklist();
@@ -306,50 +306,6 @@ export function EditorGuideTour({
                                 <span>{step.tip}</span>
                             </div>
                         )}
-
-                        {(quickActionId && onRunAction && step.actionLabel) ||
-                        (step.showShortcutsAction && onOpenShortcuts) ? (
-                            <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-                                {quickActionId && onRunAction && step.actionLabel && (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="xs"
-                                        className={ACTION_BTN_CLASS}
-                                        onClick={() => {
-                                            onClose();
-                                            onRunAction(quickActionId);
-                                        }}
-                                    >
-                                        <Play
-                                            className="size-3.5"
-                                            strokeWidth={1.75}
-                                            aria-hidden="true"
-                                        />
-                                        {step.actionLabel}
-                                    </Button>
-                                )}
-                                {step.showShortcutsAction && onOpenShortcuts && (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="xs"
-                                        className={ACTION_BTN_CLASS}
-                                        onClick={() => {
-                                            onClose();
-                                            onOpenShortcuts();
-                                        }}
-                                    >
-                                        <Keyboard
-                                            className="size-3.5"
-                                            strokeWidth={1.75}
-                                            aria-hidden="true"
-                                        />
-                                        Xem bảng phím tắt
-                                    </Button>
-                                )}
-                            </div>
-                        ) : null}
                     </motion.div>
 
                     {/* Clickable monochrome step rail */}
@@ -386,7 +342,7 @@ export function EditorGuideTour({
                 <Separator />
 
                 {/* Footer */}
-                <div className="flex items-center justify-between gap-2 bg-muted/35 px-4 py-2.5">
+                <div className="flex items-center justify-between gap-2 bg-muted/35 px-4 py-2">
                     <div className="flex items-center gap-2">
                         {isFirst ? (
                             <Button
@@ -419,15 +375,47 @@ export function EditorGuideTour({
                         )}
                     </div>
 
-                    <div className="flex items-center gap-2.5">
-                        <KbdGroup className="hidden text-muted-foreground sm:inline-flex">
-                            <Kbd>←</Kbd>
-                            <Kbd>→</Kbd>
-                        </KbdGroup>
+                    <div className="flex items-center gap-1.5">
+                        {quickActionId && onRunAction && step.actionLabel && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                title={step.actionLabel}
+                                aria-label={`Thử: ${step.actionLabel}`}
+                                className={cn(ACTION_BTN_CLASS, 'bg-surface')}
+                                onClick={() => {
+                                    onClose();
+                                    onRunAction(quickActionId);
+                                }}
+                            >
+                                <Play className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                Thử
+                            </Button>
+                        )}
+                        {step.showShortcutsAction && onOpenShortcuts && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                className={cn(ACTION_BTN_CLASS, 'bg-surface')}
+                                onClick={() => {
+                                    onClose();
+                                    onOpenShortcuts();
+                                }}
+                            >
+                                <Keyboard
+                                    className="size-3.5"
+                                    strokeWidth={1.75}
+                                    aria-hidden="true"
+                                />
+                                Phím tắt
+                            </Button>
+                        )}
                         <Button
                             type="button"
                             size="xs"
-                            className={cn(ACTION_BTN_CLASS, 'px-3!')}
+                            className={cn(ACTION_BTN_CLASS, 'px-2.5!')}
                             onClick={goNext}
                         >
                             {isLast ? (

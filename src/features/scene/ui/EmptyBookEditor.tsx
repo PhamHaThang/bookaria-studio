@@ -202,7 +202,7 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                 <SceneModeSwitcher value="properties" disabled onValueChange={() => undefined} />
                 <div
                     data-tour="publish-actions"
-                    className="editor-save-actions flex min-w-0 items-center justify-end gap-3"
+                    className="editor-save-actions flex w-fit min-w-0 max-w-full items-center justify-end gap-3 justify-self-end"
                 >
                     <EditorSaveStatus
                         dirty={state.dirty}

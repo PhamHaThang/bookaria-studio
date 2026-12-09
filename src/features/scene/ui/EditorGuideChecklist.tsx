@@ -25,9 +25,9 @@ import {
     type GuideDockMode,
 } from '../model/editor-guide';
 
-const ACTION_BTN_CLASS = 'h-8 min-h-8! gap-1.5 rounded-lg px-2.5! py-0! text-xs!';
+const ACTION_BTN_CLASS = 'h-7 min-h-7! gap-1.5 rounded-lg! px-2.5! py-0! text-xs!';
 const ICON_BTN_CLASS =
-    'size-7 min-h-7! rounded-lg p-0! text-muted-foreground hover:text-foreground';
+    'size-7 min-h-7! rounded-lg! p-0! text-muted-foreground hover:text-foreground';
 const BADGE_BASE_CLASS =
     'inline-flex h-5 shrink-0 items-center justify-center rounded-md px-2 font-medium text-[11px] leading-none';
 
