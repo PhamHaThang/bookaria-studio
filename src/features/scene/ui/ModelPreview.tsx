@@ -763,7 +763,7 @@ export default function ModelPreview({
                         aria-pressed={selected}
                         onClick={() => setBackground(color)}
                         className={cn(
-                            'size-5 shrink-0 cursor-pointer rounded-full border border-border shadow-2xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[transform,box-shadow]',
+                            'relative size-5 shrink-0 cursor-pointer rounded-full border border-border shadow-2xs outline-none after:absolute after:-inset-1.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-[transform,box-shadow]',
                             selected
                                 ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface'
                                 : 'hover:not-disabled:scale-110',
@@ -848,7 +848,7 @@ export default function ModelPreview({
                                             setBackground(color);
                                         }}
                                         className={cn(
-                                            'size-4 shrink-0 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 motion-safe:transition-[transform,box-shadow]',
+                                            'relative size-4 shrink-0 cursor-pointer rounded-full outline-none after:absolute after:-inset-1.5 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 motion-safe:transition-[transform,box-shadow]',
                                             selected
                                                 ? 'ring-[1.5px] ring-primary ring-offset-1 ring-offset-surface'
                                                 : 'ring-1 ring-foreground/15 ring-inset hover:not-disabled:scale-110',

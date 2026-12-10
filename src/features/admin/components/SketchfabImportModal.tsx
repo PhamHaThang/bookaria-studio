@@ -510,7 +510,7 @@ export function SketchfabImportModal({
                                 {sketchfabQuery.data.results.map((model) => (
                                     <li
                                         key={model.uid}
-                                        className="group flex flex-col overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface transition-all hover:border-primary/40 hover:shadow-sm"
+                                        className="group flex flex-col overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-sm"
                                     >
                                         <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted/40">
                                             {model.thumbnailUrl ? (

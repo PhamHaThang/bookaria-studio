@@ -59,9 +59,7 @@ export function AdminAuditDetailPage() {
                 )}
             </div>
 
-            {id === null && (
-                <Feedback error="Mã nhật ký phải là số nguyên dương hợp lệ." errorMode="toast" />
-            )}
+            {id === null && <Feedback error="Mã nhật ký phải là số nguyên dương hợp lệ." />}
 
             {id !== null && detail.isPending && (
                 <LoadingState layout="detail">Đang tải nhật ký…</LoadingState>

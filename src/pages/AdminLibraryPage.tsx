@@ -53,6 +53,7 @@ import { LoadingState } from '@/shared/ui/LoadingState';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/shared/ui/primitives/empty';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
 import { Spinner } from '@/shared/ui/primitives/spinner';
+import { RetryNotice } from '@/shared/ui/RetryNotice';
 
 const typeIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     IMAGE: FileImage,
@@ -87,7 +88,7 @@ function AdminLibraryItem(props: AdminLibraryItemProps) {
             className={cn(
                 'group rounded-[var(--radius-lg)] border border-border bg-surface p-5',
                 actions
-                    ? 'transition-all hover:border-primary/40 hover:shadow-sm'
+                    ? 'transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-sm'
                     : 'motion-safe:fade-in-0 motion-safe:slide-in-from-top-2 motion-safe:animate-in motion-safe:duration-200',
             )}
         >
@@ -133,7 +134,7 @@ function AdminLibraryItem(props: AdminLibraryItemProps) {
                                 <button
                                     type="button"
                                     onClick={() => actions.onViewDetails(actions.asset)}
-                                    className="truncate text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:underline focus-visible:outline-none"
+                                    className="truncate rounded-xs text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                                 >
                                     {asset.name}
                                 </button>
@@ -549,11 +550,15 @@ export function AdminLibraryPage() {
             </form>
 
             {/* Trạng thái tải & Báo lỗi */}
-            {categories.isError && (
-                <Feedback error={errorMessage(categories.error)} errorMode="toast" />
-            )}
+            {categories.isError && <Feedback error={errorMessage(categories.error)} />}
             {list.isPending && <LoadingState layout="admin-rows">Đang tải thư viện…</LoadingState>}
-            {list.isError && <Feedback error={errorMessage(list.error)} errorMode="toast" />}
+            {list.isError && (
+                <RetryNotice
+                    message={errorMessage(list.error)}
+                    busy={list.isFetching}
+                    onRetry={() => void list.refetch()}
+                />
+            )}
 
             {/* Danh sách tài nguyên */}
             {list.isSuccess && (

@@ -1,6 +1,4 @@
-import { useMotionTokens, useShouldReduceMotion } from '@animate-ui/react/utils/motion';
 import { BookOpen, House, LibraryBig, LifeBuoy } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { auth, useAuth } from '@/features/auth/model/session';
@@ -27,8 +25,6 @@ export function PublicHeader() {
     const headerRef = useRef<HTMLElement>(null);
     const { pathname } = useLocation();
     const { user, status } = useAuth();
-    const { transition } = useMotionTokens();
-    const reduceMotion = useShouldReduceMotion();
     const [scrolled, setScrolled] = useState(() => window.scrollY > 24);
     const signedIn = status === 'authenticated' && user !== null;
     const activePath =
@@ -64,12 +60,9 @@ export function PublicHeader() {
     }, []);
 
     return (
-        <motion.header
+        <header
             ref={headerRef}
             data-scrolled={scrolled}
-            initial={reduceMotion ? false : { opacity: 0, y: -8, filter: 'blur(2px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            transition={transition.reveal}
             className="site-header sticky top-0 z-20 w-full bg-background"
         >
             <div className="mx-auto flex min-h-18 max-w-[1328px] items-center gap-1 px-2.5 sm:gap-3 sm:px-8 lg:gap-4 xl:gap-6 min-[360px]:gap-2 min-[360px]:px-3 min-[420px]:px-4">
@@ -110,6 +103,6 @@ export function PublicHeader() {
                     <PublicMobileNavigation links={destinations} activePath={activePath} />
                 </div>
             </div>
-        </motion.header>
+        </header>
     );
 }

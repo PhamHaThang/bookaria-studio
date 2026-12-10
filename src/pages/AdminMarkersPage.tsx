@@ -19,9 +19,9 @@ import type { BookariaMarker } from '@/shared/contracts/dto.schema';
 import { cn } from '@/shared/lib/cn';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
-import { Feedback } from '@/shared/ui/Feedback';
 import { LoadingState } from '@/shared/ui/LoadingState';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/shared/ui/primitives/empty';
+import { RetryNotice } from '@/shared/ui/RetryNotice';
 
 interface AdminMarkerItemProps {
     marker: BookariaMarker;
@@ -35,7 +35,7 @@ interface AdminMarkerItemProps {
  */
 function AdminMarkerItem({ marker, onViewDetail, onToggleStatus }: AdminMarkerItemProps) {
     return (
-        <li className="group rounded-[var(--radius-lg)] border border-border bg-surface p-4 transition-all hover:border-primary/40 hover:shadow-sm sm:p-5">
+        <li className="group rounded-[var(--radius-lg)] border border-border bg-surface p-4 transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-sm sm:p-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 {/* Khu vực ảnh thumbnail + thông tin marker */}
                 <div className="flex min-w-0 flex-1 items-center gap-4">
@@ -64,7 +64,7 @@ function AdminMarkerItem({ marker, onViewDetail, onToggleStatus }: AdminMarkerIt
                             <button
                                 type="button"
                                 onClick={() => onViewDetail(marker)}
-                                className="cursor-pointer truncate text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:underline focus-visible:outline-none"
+                                className="cursor-pointer truncate rounded-xs text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                             >
                                 Marker số #{marker.number}
                             </button>
@@ -219,7 +219,13 @@ export function AdminMarkersPage() {
 
             {/* Trạng thái tải dữ liệu và lỗi */}
             {list.isPending && <LoadingState layout="admin-rows">Đang tải marker…</LoadingState>}
-            {list.isError && <Feedback error={errorMessage(list.error)} errorMode="toast" />}
+            {list.isError && (
+                <RetryNotice
+                    message={errorMessage(list.error)}
+                    busy={list.isFetching}
+                    onRetry={() => void list.refetch()}
+                />
+            )}
 
             {list.isSuccess && (
                 <>

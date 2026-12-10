@@ -17,12 +17,12 @@ import type { AdminUser } from '@/shared/contracts/dto.schema';
 import { cn } from '@/shared/lib/cn';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
-import { Feedback } from '@/shared/ui/Feedback';
 import { SearchFilter, SelectFilter } from '@/shared/ui/LiveFilters';
 import { LoadingState } from '@/shared/ui/LoadingState';
 import { Avatar, AvatarFallback, AvatarImage } from '@/shared/ui/primitives/avatar';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/shared/ui/primitives/empty';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
+import { RetryNotice } from '@/shared/ui/RetryNotice';
 import {
     adminApi,
     adminDate,
@@ -69,7 +69,7 @@ function AdminUserItem({
     const initials = (user.displayName || user.email || 'U').trim().slice(0, 2).toUpperCase();
 
     return (
-        <li className="group rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-all hover:border-primary/40 hover:shadow-sm">
+        <li className="group rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-sm">
             {/* Hàng trên: Thông tin tài khoản chính & Cụm nút hành động */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 {/* Avatar + Tên + Vai trò + Trạng thái + Email */}
@@ -103,7 +103,7 @@ function AdminUserItem({
                             <button
                                 type="button"
                                 onClick={() => onViewDetails(user.id)}
-                                className="truncate text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:underline focus-visible:outline-none"
+                                className="truncate rounded-xs text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                             >
                                 {user.displayName}
                             </button>
@@ -254,7 +254,7 @@ function AdminUserItem({
                         <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                             <div
                                 className={cn(
-                                    'h-full rounded-full transition-all duration-300',
+                                    'h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none',
                                     usedPercent >= 90
                                         ? 'bg-destructive'
                                         : usedPercent >= 75
@@ -460,7 +460,13 @@ export function AdminUsersPage() {
             {list.isPending && (
                 <LoadingState layout="admin-rows">Đang tải người dùng…</LoadingState>
             )}
-            {list.isError && <Feedback error={errorMessage(list.error)} errorMode="toast" />}
+            {list.isError && (
+                <RetryNotice
+                    message={errorMessage(list.error)}
+                    busy={list.isFetching}
+                    onRetry={() => void list.refetch()}
+                />
+            )}
 
             {/* Danh sách người dùng */}
             {list.isSuccess && (

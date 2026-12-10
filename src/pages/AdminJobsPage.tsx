@@ -59,7 +59,7 @@ function JobStatusIcon({ status }: { status: string }) {
         case 'FAILED':
             return <AlertTriangle className="h-5 w-5 text-destructive" />;
         case 'RUNNING':
-            return <RefreshCw className="h-5 w-5 animate-spin text-amber-500" />;
+            return <RefreshCw className="h-5 w-5 text-amber-500 motion-safe:animate-spin" />;
         case 'PENDING':
             return <Clock className="h-5 w-5 text-amber-500" />;
         default:
@@ -82,7 +82,7 @@ function AdminJobItem({ job, onRetry, retryDisabled }: AdminJobItemProps) {
             : job.error;
 
     return (
-        <li className="group space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-all hover:border-primary/40 hover:shadow-xs">
+        <li className="group space-y-4 rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-xs">
             {/* Hàng 1: Icon + Tên loại tác vụ + Trạng thái + Nút Thao tác */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex min-w-0 flex-1 items-start gap-3.5">
@@ -315,7 +315,7 @@ export function AdminJobsPage() {
                     </label>
                     {monitor && (
                         <span className="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 font-normal text-[11px] text-emerald-600 dark:text-emerald-400">
-                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 motion-safe:animate-pulse" />
                             Đang tự động theo dõi
                         </span>
                     )}
@@ -328,10 +328,7 @@ export function AdminJobsPage() {
 
             {/* Thông báo lỗi bộ lọc URL không hợp lệ */}
             {!parsed.success && (
-                <Feedback
-                    error="Bộ lọc trong URL không hợp lệ. Chọn lại bộ lọc hoặc xóa bộ lọc để tiếp tục."
-                    errorMode="toast"
-                />
+                <Feedback error="Bộ lọc trong URL không hợp lệ. Chọn lại bộ lọc hoặc xóa bộ lọc để tiếp tục." />
             )}
 
             <Feedback error={action.error} errorMode="toast" />

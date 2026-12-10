@@ -14,12 +14,12 @@ import type { AssetCategory } from '../shared/contracts/dto.schema';
 import { Badge } from '../shared/ui/Badge';
 import { Button } from '../shared/ui/Button';
 import { ConfirmationDialog } from '../shared/ui/ConfirmationDialog';
-import { Feedback } from '../shared/ui/Feedback';
 import { FormSelect } from '../shared/ui/FormSelect';
 import { LoadingState } from '../shared/ui/LoadingState';
 import { AlertDialogFooter } from '../shared/ui/primitives/alert-dialog';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '../shared/ui/primitives/empty';
 import { Field, FieldGroup, FieldLabel } from '../shared/ui/primitives/field';
+import { RetryNotice } from '../shared/ui/RetryNotice';
 import { SearchInput } from '../shared/ui/SearchInput';
 
 function useCategories() {
@@ -48,7 +48,7 @@ function AdminCategoryItem({ category, categories, childCount, onDelete }: Admin
         : null;
 
     return (
-        <li className="group rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-all hover:border-primary/40 hover:shadow-xs">
+        <li className="group rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-xs">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 {/* Biểu tượng + Thông tin danh mục */}
                 <div className="flex min-w-0 flex-1 items-center gap-4">
@@ -64,7 +64,7 @@ function AdminCategoryItem({ category, categories, childCount, onDelete }: Admin
                         <div className="flex flex-wrap items-center gap-2.5">
                             <Link
                                 to={`/admin/categories/${category.id}`}
-                                className="truncate text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:underline focus-visible:outline-none"
+                                className="truncate rounded-xs text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                             >
                                 {category.name}
                             </Link>
@@ -261,7 +261,13 @@ export function AdminCategoriesPage() {
 
             {/* Trạng thái tải & Báo lỗi */}
             {list.isPending && <LoadingState layout="admin-rows">Đang tải danh mục…</LoadingState>}
-            {list.isError && <Feedback error={errorMessage(list.error)} errorMode="toast" />}
+            {list.isError && (
+                <RetryNotice
+                    message={errorMessage(list.error)}
+                    busy={list.isFetching}
+                    onRetry={() => void list.refetch()}
+                />
+            )}
             {!isEditOpen && !categoryToDelete && <WriteFeedback action={action} />}
 
             {/* Danh sách danh mục */}

@@ -120,7 +120,10 @@ export function TextVisualPreview({
         renderer.domElement.tabIndex = 0;
         element.append(renderer.domElement);
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color('#fafafa');
+        const initialColors = getComputedStyle(element);
+        const initialGround = initialColors.getPropertyValue('--editor-ground').trim() || '#f3f1ef';
+        const initialGrid = initialColors.getPropertyValue('--editor-grid').trim() || '#d8d8d8';
+        scene.background = new THREE.Color(initialGround);
         const visualRoot = new THREE.Group();
         scene.add(visualRoot);
         const billboard = createBillboard(visualRoot);
@@ -142,7 +145,7 @@ export function TextVisualPreview({
         const light = new THREE.DirectionalLight(0xffffff, 3);
         light.position.set(2, 3, 4);
         scene.add(light);
-        const grid = new THREE.GridHelper(8, 80, 0xe2e5e9, 0xe2e5e9);
+        const grid = new THREE.GridHelper(8, 80, initialGrid, initialGrid);
         grid.rotation.x = Math.PI / 2;
         grid.position.z = -0.04;
         scene.add(grid);

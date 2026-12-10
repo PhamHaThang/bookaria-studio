@@ -65,7 +65,7 @@ export function AuthorPage() {
                     </EmptyHeader>
                     {!notFound && (
                         <>
-                            <Feedback error={errorMessage(profile.error)} errorMode="toast" />
+                            <Feedback error={errorMessage(profile.error)} />
                             <EmptyContent>
                                 <Button
                                     type="button"

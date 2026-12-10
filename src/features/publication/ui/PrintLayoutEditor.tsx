@@ -546,7 +546,7 @@ function Layout({
                                         stroke={currentIssue ? '#a42b22' : '#252525'}
                                         strokeWidth={0.8}
                                         strokeDasharray="2 1"
-                                        className="cursor-move touch-none focus:outline-none"
+                                        className="cursor-move touch-none focus:outline-none focus-visible:stroke-[1.8] focus-visible:stroke-[var(--focus-color)]"
                                         onPointerDown={start}
                                         onPointerMove={move}
                                         onPointerUp={end}

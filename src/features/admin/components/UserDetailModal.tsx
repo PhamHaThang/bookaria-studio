@@ -101,7 +101,7 @@ export function UserDetailModal({ userId, isOpen, onClose, onEdit, onLock }: Use
                                 <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                                     <div
                                         className={cn(
-                                            'h-full rounded-full transition-all duration-300',
+                                            'h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none',
                                             usedPercent >= 90
                                                 ? 'bg-destructive'
                                                 : usedPercent >= 75

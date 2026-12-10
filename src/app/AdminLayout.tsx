@@ -161,7 +161,7 @@ function AdminWorkspace() {
                                                     <SidebarMenuButton
                                                         asChild
                                                         tooltip={label}
-                                                        className="gap-3 px-3 transition-[width,background-color,color] duration-200 ease-out data-[active=true]:bg-(--surface-dark) data-[active=true]:text-(--text-on-dark) data-[active=true]:active:bg-(--surface-dark) data-[active=true]:active:text-(--text-on-dark) data-[active=true]:hover:bg-(--surface-dark) data-[active=true]:hover:text-(--text-on-dark) group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:p-3! motion-reduce:transition-none [&_svg]:size-5"
+                                                        className="gap-3 px-3 transition-[width,background-color,color] duration-200 ease-out data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:active:bg-primary data-[active=true]:active:text-primary-foreground data-[active=true]:hover:bg-primary data-[active=true]:hover:text-primary-foreground group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:p-3! motion-reduce:transition-none [&_svg]:size-5"
                                                         isActive={
                                                             pathname === to ||
                                                             (to !== '/admin' &&

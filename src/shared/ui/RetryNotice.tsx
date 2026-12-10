@@ -16,7 +16,7 @@ export function RetryNotice({
     label?: string;
 }) {
     return (
-        <div className="@container my-2 w-full min-w-0 max-w-2xl">
+        <div className="@container my-2 w-full min-w-0">
             <div className="grid @md:grid-cols-[auto_minmax(0,1fr)_auto] grid-cols-[auto_minmax(0,1fr)] items-start @md:items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-surface p-3">
                 <span
                     className="grid size-8 shrink-0 place-items-center rounded-lg bg-danger text-danger-foreground"

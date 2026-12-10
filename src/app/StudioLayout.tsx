@@ -28,13 +28,13 @@ const destinations = [
 ];
 
 const activeNavClass =
-    'hover:bg-surface-dark hover:text-on-dark active:bg-surface-dark active:text-on-dark data-[active=true]:bg-surface-dark data-[active=true]:text-on-dark data-[active=true]:hover:bg-surface-dark data-[active=true]:hover:text-on-dark';
+    'hover:bg-hover hover:text-foreground active:bg-selected active:text-foreground data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary data-[active=true]:hover:text-primary-foreground';
 const navButtonClass = cn(
     'h-11 justify-center px-2 xl:justify-start xl:gap-3 xl:px-3 [&_svg]:size-5',
     activeNavClass,
 );
 const mobileTabClass =
-    'flex size-12 items-center justify-center rounded-xl p-0 text-muted-foreground transition-none hover:bg-muted hover:text-foreground data-[active=true]:bg-surface-dark data-[active=true]:text-on-dark data-[active=true]:hover:bg-surface-dark data-[active=true]:hover:text-on-dark [&_svg]:size-[22px] [&_svg]:stroke-[1.8]';
+    'flex size-12 items-center justify-center rounded-xl p-0 text-muted-foreground transition-none hover:bg-muted hover:text-foreground data-[active=true]:bg-primary data-[active=true]:text-primary-foreground data-[active=true]:hover:bg-primary data-[active=true]:hover:text-primary-foreground [&_svg]:size-[22px] [&_svg]:stroke-[1.8]';
 
 function StudioMobileNavigation({ activeSection }: { activeSection: string | null }) {
     return (

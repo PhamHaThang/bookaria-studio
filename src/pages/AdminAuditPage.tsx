@@ -47,7 +47,7 @@ function AdminAuditItem({ log, onViewDetails }: AdminAuditItemProps) {
                             <button
                                 type="button"
                                 onClick={() => onViewDetails(log.id)}
-                                className="truncate text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:underline focus-visible:outline-none"
+                                className="truncate rounded-xs text-left font-semibold text-base text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                             >
                                 {auditLabel[log.action]}
                             </button>
@@ -231,10 +231,7 @@ export function AdminAuditPage() {
             </form>
 
             {!parsed.success && (
-                <Feedback
-                    error="Bộ lọc không hợp lệ. Mã người thực hiện và mã đối tượng phải là định dạng UUID hợp lệ; hãy sửa hoặc xóa bộ lọc."
-                    errorMode="toast"
-                />
+                <Feedback error="Bộ lọc không hợp lệ. Mã người thực hiện và mã đối tượng phải là định dạng UUID hợp lệ; hãy sửa hoặc xóa bộ lọc." />
             )}
 
             {query && list.isPending && (

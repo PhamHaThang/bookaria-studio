@@ -326,7 +326,7 @@ export function EditorGuideTour({
                                     title={`Bước ${idx + 1}: ${item.title}`}
                                     onClick={() => onStepChange(idx)}
                                     className={cn(
-                                        'h-1.5 rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                        'relative h-1.5 rounded-full transition-[width,background-color,flex-grow] duration-200 after:absolute after:-inset-x-1 after:-inset-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
                                         active
                                             ? 'flex-1 bg-foreground'
                                             : idx < stepIndex

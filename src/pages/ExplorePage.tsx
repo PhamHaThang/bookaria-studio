@@ -279,7 +279,7 @@ function ExploreBooks() {
                             </EmptyTitle>
                         </EmptyHeader>
                         <CircleAlert aria-hidden="true" className="size-6 text-destructive" />
-                        <Feedback error={errorMessage(listing.error)} errorMode="toast" />
+                        <Feedback error={errorMessage(listing.error)} />
                         <EmptyContent>
                             <Button type="button" onClick={() => void listing.refetch()}>
                                 Thử tải lại

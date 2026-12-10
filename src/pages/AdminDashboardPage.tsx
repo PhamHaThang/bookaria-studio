@@ -96,7 +96,7 @@ export function AdminDashboardPage() {
     if (query.isError) {
         return (
             <div className="mx-auto max-w-6xl p-6">
-                <Feedback error={errorMessage(query.error)} errorMode="toast" />
+                <Feedback error={errorMessage(query.error)} />
                 <div className="mt-4">
                     <Button variant="secondary" onClick={() => void query.refetch()}>
                         Thử lại
@@ -209,7 +209,7 @@ export function AdminDashboardPage() {
                 {/* 1. Người dùng */}
                 <Link
                     to="/admin/users"
-                    className="group rounded-[var(--radius-lg)] border border-border bg-surface p-4 transition-all hover:border-primary/40 hover:bg-muted/30 hover:shadow-xs"
+                    className="group rounded-[var(--radius-lg)] border border-border bg-surface p-4 transition-[border-color,background-color,box-shadow] hover:border-primary/40 hover:bg-muted/30 hover:shadow-xs"
                 >
                     <div className="flex items-center justify-between text-muted-foreground">
                         <span className="font-medium text-xs">Người dùng</span>
@@ -229,7 +229,7 @@ export function AdminDashboardPage() {
                 {/* 2. Sách xuất bản */}
                 <Link
                     to="/admin/books"
-                    className="group rounded-[var(--radius-lg)] border border-border bg-surface p-4 transition-all hover:border-primary/40 hover:bg-muted/30 hover:shadow-xs"
+                    className="group rounded-[var(--radius-lg)] border border-border bg-surface p-4 transition-[border-color,background-color,box-shadow] hover:border-primary/40 hover:bg-muted/30 hover:shadow-xs"
                 >
                     <div className="flex items-center justify-between text-muted-foreground">
                         <span className="font-medium text-xs">Sách xuất bản</span>
@@ -249,7 +249,7 @@ export function AdminDashboardPage() {
                 {/* 3. Dung lượng lưu trữ */}
                 <Link
                     to="/admin/users?sort=-storageUsedBytes"
-                    className="group rounded-[var(--radius-lg)] border border-border bg-surface p-4 transition-all hover:border-primary/40 hover:bg-muted/30 hover:shadow-xs"
+                    className="group rounded-[var(--radius-lg)] border border-border bg-surface p-4 transition-[border-color,background-color,box-shadow] hover:border-primary/40 hover:bg-muted/30 hover:shadow-xs"
                 >
                     <div className="flex items-center justify-between text-muted-foreground">
                         <span className="font-medium text-xs">Lưu trữ tài khoản</span>
@@ -271,7 +271,7 @@ export function AdminDashboardPage() {
                 {/* 4. Báo cáo chờ xử lý */}
                 <Link
                     to="/admin/moderation"
-                    className={`group rounded-[var(--radius-lg)] border p-4 transition-all hover:shadow-xs ${
+                    className={`group rounded-[var(--radius-lg)] border p-4 transition-[border-color,background-color,box-shadow] hover:shadow-xs ${
                         data.openReports > 0
                             ? 'border-amber-500/40 bg-amber-500/5 hover:border-amber-500/60'
                             : 'border-border bg-surface hover:border-primary/40 hover:bg-muted/30'
@@ -309,7 +309,7 @@ export function AdminDashboardPage() {
                 {/* 5. Tác vụ lỗi 24h */}
                 <Link
                     to="/admin/jobs"
-                    className={`group rounded-[var(--radius-lg)] border p-4 transition-all hover:shadow-xs ${
+                    className={`group rounded-[var(--radius-lg)] border p-4 transition-[border-color,background-color,box-shadow] hover:shadow-xs ${
                         data.failedJobs24h > 0
                             ? 'border-rose-500/40 bg-rose-500/5 hover:border-rose-500/60'
                             : 'border-border bg-surface hover:border-primary/40 hover:bg-muted/30'
@@ -503,7 +503,7 @@ export function AdminDashboardPage() {
                                             </div>
                                             <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                                                 <div
-                                                    className="h-full rounded-full bg-primary transition-all duration-300"
+                                                    className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none"
                                                     style={{ width: `${percentage}%` }}
                                                 />
                                             </div>
@@ -554,7 +554,7 @@ export function AdminDashboardPage() {
                             <Link
                                 key={item.to}
                                 to={item.to}
-                                className="group relative flex flex-col justify-between rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-all hover:border-primary/50 hover:bg-muted/20 hover:shadow-xs"
+                                className="group relative flex flex-col justify-between rounded-[var(--radius-lg)] border border-border bg-surface p-5 transition-[border-color,background-color,box-shadow] hover:border-primary/50 hover:bg-muted/20 hover:shadow-xs"
                             >
                                 <div>
                                     <div className="flex items-center justify-between">
@@ -567,7 +567,7 @@ export function AdminDashboardPage() {
                                     </div>
                                     <h3 className="mt-3.5 flex items-center gap-1 font-medium text-foreground text-sm group-hover:text-primary">
                                         <span>{item.title}</span>
-                                        <ArrowRight className="h-3.5 w-3.5 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
+                                        <ArrowRight className="h-3.5 w-3.5 -translate-x-1 opacity-0 transition-[transform,opacity] group-hover:translate-x-0 group-hover:opacity-100 motion-reduce:transition-none" />
                                     </h3>
                                     <p className="mt-1 line-clamp-2 text-muted-foreground text-xs leading-relaxed">
                                         {item.description}

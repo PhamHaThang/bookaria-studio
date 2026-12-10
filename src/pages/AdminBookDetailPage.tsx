@@ -305,7 +305,7 @@ export function AdminBookDetailPage() {
             {query.isPending && <LoadingState layout="detail">Đang tải sách…</LoadingState>}
             {query.isError && (
                 <>
-                    <Feedback error={errorMessage(query.error)} errorMode="toast" />
+                    <Feedback error={errorMessage(query.error)} />
                     <AdminReload retry={() => void query.refetch()} busy={query.isFetching} />
                 </>
             )}
