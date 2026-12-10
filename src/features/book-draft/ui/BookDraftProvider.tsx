@@ -122,12 +122,12 @@ export function BookDraftProvider({ bookId, children }: { bookId: string; childr
         const checkpoint = () => {
             if (document.visibilityState === 'hidden') {
                 flushPendingTextEdits();
-                void store.flush();
+                store.flushImmediate();
             } else autosave.wake();
         };
         const pagehide = () => {
             flushPendingTextEdits();
-            void store.flush();
+            store.flushImmediate();
         };
         document.addEventListener('visibilitychange', checkpoint);
         window.addEventListener('pagehide', pagehide);
@@ -159,7 +159,17 @@ export function BookDraftProvider({ bookId, children }: { bookId: string; childr
             {state.recovery && (
                 <ConfirmationDialog
                     title="Tiếp tục bản nháp trên máy?"
-                    description="Có thay đổi chưa lưu từ lần chỉnh sửa trước. Khôi phục để tiếp tục hoặc dùng bản đã lưu trên máy chủ."
+                    description={(() => {
+                        const savedDate = new Date(state.recovery.savedAt);
+                        const savedLabel = Number.isFinite(savedDate.getTime())
+                            ? ` lúc ${savedDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ngày ${savedDate.toLocaleDateString('vi-VN')}`
+                            : '';
+                        const serverNewer =
+                            state.base && state.recovery.base.revision !== state.base.revision;
+                        return serverNewer
+                            ? `Có bản nháp trên máy (lưu${savedLabel}), nhưng sách trên máy chủ đã có phiên bản mới hơn. Nếu khôi phục, bạn có thể đối chiếu hoặc tải bản nháp xuống trước khi cập nhật.`
+                            : `Có thay đổi chưa lưu trên máy (lưu${savedLabel}). Khôi phục để tiếp tục hoặc bỏ để dùng bản đã lưu trên máy chủ.`;
+                    })()}
                     busy={false}
                     onClose={() => store.restore()}
                 >

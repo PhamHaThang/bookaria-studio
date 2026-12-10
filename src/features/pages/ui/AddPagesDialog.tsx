@@ -73,6 +73,7 @@ export function AddPagesDialog({
     const actor = useRef(auth.store.getState().user?.id);
     const alive = useRef(true),
         active = useRef(false);
+    const uploadController = useRef<AbortController | null>(null);
     const pending = busy || preparing;
     const dirty = Boolean(value || locked);
     const count =
@@ -88,14 +89,18 @@ export function AddPagesDialog({
         alive.current = true;
         return () => {
             alive.current = false;
+            uploadController.current?.abort();
+            uploadController.current = null;
             source.current?.source.dispose();
             onBusyChange(false);
             onDraftChange(false);
         };
     }, [onBusyChange, onDraftChange]);
     function checkSession() {
-        if (!alive.current || !actor.current || auth.store.getState().user?.id !== actor.current)
+        if (!alive.current || !actor.current || auth.store.getState().user?.id !== actor.current) {
+            uploadController.current?.abort();
             throw new Error('Phiên đăng nhập đã thay đổi. Hãy mở lại sách.');
+        }
     }
     function requestClose() {
         if (pending) return;
@@ -117,6 +122,11 @@ export function AddPagesDialog({
             if (!submission.current) {
                 if (mode === 'import' && !value?.indices.length)
                     throw new Error('Chọn PDF hoặc ảnh và ít nhất một trang.');
+                const existingPages =
+                    bookDraft?.getSnapshot().working?.pages.length ?? book.pages.length;
+                const addingCount = mode === 'blank' ? 1 : value?.indices.length || 0;
+                if (existingPages + addingCount > 1000)
+                    throw new Error('Mỗi sách chứa tối đa 1000 trang.');
                 setStage('Đang kiểm tra khổ sách…');
                 const currentBook = bookDraft ? book : await booksApi.detail(book.id);
                 checkSession();
@@ -128,6 +138,9 @@ export function AddPagesDialog({
                 setLocked(true);
             }
             const frozen = submission.current;
+            uploadController.current?.abort();
+            const controller = new AbortController();
+            uploadController.current = controller;
             const result = await importPages({
                 bookId: book.id,
                 aspect: frozen.aspect,
@@ -177,7 +190,7 @@ export function AddPagesDialog({
                         file,
                         purpose: 'PAGE_IMAGE',
                         metadata: { name: file.name, tags: [] },
-                        signal: new AbortController().signal,
+                        signal: controller.signal,
                         checkpoint: saved || null,
                         onCheckpoint: save,
                         onStage: (step) =>
@@ -207,6 +220,7 @@ export function AddPagesDialog({
         } catch (cause) {
             if (alive.current) setError(errorMessage(cause));
         } finally {
+            uploadController.current = null;
             active.current = false;
             if (alive.current) setBusy(false);
         }
@@ -284,10 +298,10 @@ export function AddPagesDialog({
                                         <FieldLabel
                                             htmlFor={`add-pages-${item.id}`}
                                             className={cn(
-                                                'mb-0 flex min-h-20 cursor-pointer items-center gap-3 rounded-lg border border-primary p-4 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary has-[:focus-visible]:outline-offset-2',
+                                                'mb-0 flex min-h-20 cursor-pointer items-center gap-3 rounded-lg border p-4 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary has-[:focus-visible]:outline-offset-2',
                                                 mode === item.id
-                                                    ? 'bg-primary text-primary-foreground'
-                                                    : 'bg-surface text-foreground',
+                                                    ? 'border-primary bg-primary text-primary-foreground'
+                                                    : 'border-border bg-surface text-foreground hover:border-input',
                                             )}
                                         >
                                             <RadioGroupItem

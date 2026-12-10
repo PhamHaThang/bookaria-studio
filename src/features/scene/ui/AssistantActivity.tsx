@@ -8,6 +8,8 @@ const introDuration = 1100;
 const draftDuration = 2500;
 // Avoid flashing on instant responses without delaying real multi-second completions.
 const minVisibleDuration = 140;
+// Let active morph poses settle smoothly back to idle before swapping to the static reply header.
+const settleToIdleDuration = 260;
 
 export type AssistantActivityHandle = { finish: (signal: AbortSignal) => Promise<void> };
 
@@ -68,7 +70,9 @@ export function AssistantActivity({
                     return;
                 setClosing('idle');
                 const remaining = minVisibleDuration - (performance.now() - mountedAt.current);
-                if (remaining > 0) await waitForPose(remaining, signal);
+                const settle = current.current.pose >= 0 ? settleToIdleDuration : 0;
+                const waitMs = Math.max(remaining, settle);
+                if (waitMs > 0) await waitForPose(waitMs, signal);
             },
         }),
         [paused],

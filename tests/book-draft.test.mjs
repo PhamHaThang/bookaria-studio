@@ -1412,4 +1412,114 @@ describe('history action descriptions', () => {
         store.redo();
         assert.equal(store.getPage(p1).scene.objects[0].transform.position[0], 0.3);
     });
+    it('flushes immediately on pagehide and clears storageWarning after a subsequent write succeeds', async () => {
+        const immediateWrites = [];
+        let failFirstWrite = true;
+        const { store, deps, disk } = await fixture();
+        const originalWrite = deps.storage.write;
+        deps.storage.write = mock.fn(async (key, value) => {
+            if (failFirstWrite) {
+                failFirstWrite = false;
+                throw new Error('quota');
+            }
+            return originalWrite(key, value);
+        });
+        deps.storage.writeImmediate = mock.fn((key, value) => {
+            immediateWrites.push(key);
+            disk.set(key, structuredClone(value));
+            return true;
+        });
+        store.renamePage(p1, 'Trang mới');
+        await store.flush();
+        assert.ok(store.getSnapshot().storageWarning);
+        store.renamePage(p1, 'Trang mới 2');
+        await store.flush();
+        assert.equal(store.getSnapshot().storageWarning, null);
+        store.renamePage(p1, 'Lưu ngay khi đóng tab');
+        store.flushImmediate();
+        assert.equal(immediateWrites.length, 1);
+        assert.equal(disk.get(`${uid}:${book}`).working.pages[0].title, 'Lưu ngay khi đóng tab');
+    });
+    it('auto-clears a stale clean local record on initialize without prompting recovery', async () => {
+        const { store, disk, make, getSnapshot } = await fixture();
+        const base = getSnapshot();
+        disk.set(`${uid}:${book}`, {
+            version: 1,
+            userId: uid,
+            bookId: book,
+            savedAt: new Date().toISOString(),
+            base,
+            working: { pages: base.pages, overrides: {}, minds: {}, blankPages: {} },
+            pending: null,
+            pendingWorking: null,
+            blankSource: null,
+            blankUpload: null,
+            basePages: {},
+            assets: {},
+            temporaryImages: [],
+        });
+        const reopened = make();
+        await reopened.initialize();
+        assert.equal(reopened.getSnapshot().recovery, null);
+        assert.equal(disk.has(`${uid}:${book}`), false);
+        void store;
+    });
+    it('re-uploads blank page image when book aspect changes after readLatest', async () => {
+        const uploadedAspects = [];
+        let seq = 0;
+        const { store, getSnapshot, setRemote } = await fixture({
+            blankPageUrl: 'https://fake.test/blank.png',
+            prepareBlankImage: mock.fn(async (aspect) => {
+                uploadedAspects.push(aspect);
+                seq += 1;
+                return {
+                    id: `10000000-0000-4000-8000-00000000009${seq}`,
+                    type: 'IMAGE',
+                    name: 'blank.png',
+                    status: 'READY',
+                    url: `https://fake.test/blank-${seq}.png`,
+                    thumbnailUrl: `https://fake.test/blank-${seq}.png`,
+                    sizeBytes: 100,
+                    format: 'png',
+                    meta: { width: 640, height: 960 },
+                    tags: [],
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                };
+            }),
+        });
+        store.addBlankPage('Trắng A4');
+        assert.equal(await store.save(), true);
+        assert.equal(uploadedAspects.length, 1);
+
+        const resized = {
+            ...getSnapshot(),
+            revision: 'd'.repeat(64),
+            geometry: { pageFormat: 'SQUARE', pageAspect: 1, pageWidthMm: 210 },
+        };
+        setRemote(resized);
+        await store.readLatest(true);
+        store.addBlankPage('Trắng vuông');
+        assert.equal(await store.save(), true);
+        assert.deepEqual(uploadedAspects, [Math.SQRT2, 1]);
+    });
+    it('enforces the 1000-page cap immediately when adding or duplicating pages', async () => {
+        const manyPages = Array.from({ length: 1000 }, (_, i) =>
+            PageSummarySchema.parse(
+                page(`20000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, i),
+            ),
+        );
+        const { make, getSnapshot, setRemote } = await fixture({
+            blankPageUrl: 'https://fake.test/blank.png',
+        });
+        setRemote({
+            ...getSnapshot(),
+            pages: manyPages,
+            pageRevisions: Object.fromEntries(manyPages.map((item) => [item.id, 0])),
+        });
+        const fullStore = make();
+        await fullStore.initialize();
+        assert.throws(() => fullStore.addBlankPage(), /tối đa 1000 trang/);
+        await assert.rejects(() => fullStore.duplicatePage(manyPages[0].id), /tối đa 1000 trang/);
+    });
 });

@@ -4,6 +4,7 @@ import {
     type ReactNode,
     Suspense,
     useEffect,
+    useLayoutEffect,
     useRef,
     useState,
     useSyncExternalStore,
@@ -101,7 +102,7 @@ function StaticImage({
             height={size}
             className="block size-full object-contain"
             draggable={false}
-            decoding="async"
+            decoding={animatedLoading ? 'sync' : 'async'}
             onLoad={
                 animatedLoading
                     ? (event) => {
@@ -171,9 +172,19 @@ function Motion({
 }) {
     const host = useRef<HTMLSpanElement>(null);
     const token = useRef(Symbol('Boki'));
-    const [visible, setVisible] = useState(false);
-    const [allowed, setAllowed] = useState(false);
+    const [visible, setVisible] = useState(state === 'loading');
+    const [reducedMotion, setReducedMotion] = useState(() =>
+        typeof window !== 'undefined'
+            ? matchMedia('(prefers-reduced-motion: reduce)').matches
+            : false,
+    );
+    const [allowed, setAllowed] = useState(() =>
+        typeof window !== 'undefined' && typeof document !== 'undefined'
+            ? !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden
+            : false,
+    );
     const [settled, setSettled] = useState(false);
+    const [animationMounted, setAnimationMounted] = useState(false);
     const owner = useSyncExternalStore(
         mascotMotion.subscribe,
         mascotMotion.getSnapshot,
@@ -190,6 +201,7 @@ function Motion({
         if (!node) return;
         const media = matchMedia('(prefers-reduced-motion: reduce)');
         const sync = () => {
+            setReducedMotion(media.matches);
             const dialogs = [
                 ...document.querySelectorAll<HTMLElement>(
                     'dialog[open], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
@@ -219,11 +231,17 @@ function Motion({
         };
     }, []);
     const eligible = allowed && visible && !paused && !settled && state !== 'disabled';
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!eligible) return;
         return mascotMotion.claim(token.current, task ? 2 : 1);
     }, [eligible, task]);
     const active = eligible && owner === token.current;
+    const wantsAnimation = (active || (followPointer && allowed && visible)) && state !== 'loading';
+    useEffect(() => {
+        if (wantsAnimation) setAnimationMounted(true);
+    }, [wantsAnimation]);
+    const showAnimation =
+        state !== 'loading' && !reducedMotion && (wantsAnimation || animationMounted);
     // The authored loop owns its phases; requests never choose the mascot's expression.
     const fallback = (
         <StaticImage
@@ -239,7 +257,7 @@ function Motion({
             data-boki-motion={active ? 'playing' : 'static'}
             className="inline-flex size-full"
         >
-            {(active || (followPointer && allowed && visible)) && state !== 'loading' ? (
+            {showAnimation ? (
                 <AnimationBoundary fallback={fallback}>
                     <Suspense fallback={fallback}>
                         <Animation
@@ -248,6 +266,7 @@ function Motion({
                             theme={theme}
                             followPointer={followPointer}
                             paused={!active}
+                            muted={state === 'disabled'}
                         />
                     </Suspense>
                 </AnimationBoundary>

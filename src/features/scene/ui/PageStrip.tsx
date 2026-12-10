@@ -16,6 +16,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/shared/ui/primitives/dropdo
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
 import { Input } from '@/shared/ui/primitives/input';
 import { Skeleton } from '@/shared/ui/primitives/skeleton';
+import { Spinner } from '@/shared/ui/primitives/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip';
 import { errorMessage } from '../../../shared/api/errors';
 import type { BookDetail, Page, PageSummary } from '../../../shared/contracts/dto.schema';
@@ -37,6 +38,7 @@ export function PageStrip({
     requestAction,
     book,
     pageId,
+    loadingPageId,
     disabled,
     dirty,
     onBusyChange,
@@ -46,6 +48,7 @@ export function PageStrip({
     requestAction: (label: string, action: () => void, returnFocus?: HTMLElement | null) => void;
     book: BookDetail;
     pageId: string;
+    loadingPageId?: string;
     disabled: boolean;
     dirty: boolean;
     onBusyChange: (busy: boolean) => void;
@@ -212,7 +215,10 @@ export function PageStrip({
         };
     }, [onBusyChange]);
     useEffect(() => {
-        if (target && !busy && !disabled) navigate(target, { state: { created: true } });
+        if (!target || busy || disabled) return;
+        const next = target;
+        setTarget(null);
+        navigate(next, { state: { created: true } });
     }, [target, busy, disabled, navigate]);
     const busyChange = useCallback(
         (value: boolean) => {
@@ -466,10 +472,16 @@ export function PageStrip({
                                         suppressClickUntil.current = Date.now() + 250;
                                         clearDrag();
                                     }}
-                                    ref={pageId === page.id ? currentPageLink : undefined}
+                                    ref={
+                                        (loadingPageId || pageId) === page.id
+                                            ? currentPageLink
+                                            : undefined
+                                    }
                                     aria-label={`Trang ${page.orderIndex + 1}: ${page.title || 'Chưa đặt tên'}`}
                                     to={`/books/${bookId}/pages/${page.id}`}
-                                    aria-current={pageId === page.id ? 'page' : undefined}
+                                    aria-current={
+                                        (loadingPageId || pageId) === page.id ? 'page' : undefined
+                                    }
                                     aria-disabled={disabled || busy}
                                     onClick={(event) => {
                                         if (
@@ -510,6 +522,11 @@ export function PageStrip({
                                         decoding="async"
                                         draggable={false}
                                     />
+                                    {loadingPageId === page.id && (
+                                        <span className="absolute inset-0 grid place-items-center rounded-xl bg-surface/80">
+                                            <Spinner />
+                                        </span>
+                                    )}
                                     <span
                                         className="absolute right-0.5 bottom-0.5 rounded-sm bg-surface px-1 text-[10px] text-foreground tabular-nums leading-4"
                                         aria-hidden="true"
@@ -548,7 +565,7 @@ export function PageStrip({
                                                 </ActionButton>
                                             </DropdownMenuTrigger>
                                         </TooltipTrigger>
-                                        {dirty && (
+                                        {dirty && !bookDraft && (
                                             <TooltipContent side="top" sideOffset={8}>
                                                 Lưu thay đổi để quản lý trang
                                             </TooltipContent>

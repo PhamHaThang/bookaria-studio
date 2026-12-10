@@ -85,6 +85,7 @@ export type DraftState = {
     undoChange: HistoryChange | null;
     redoChange: HistoryChange | null;
 };
+const MAX_BOOK_PAGES = 1000;
 type Entry = { working: WorkingBook; focus: string; change?: HistoryChange };
 export class BookDraftStore {
     private state: DraftState = {
@@ -129,6 +130,7 @@ export class BookDraftStore {
     private pending: SaveBookDraftBody | null = null;
     private pendingWorking: WorkingBook | null = null;
     private blankSource: Asset | null = null;
+    private blankSourceAspect: number | null = null;
     private blankUpload: UploadCheckpoint | null = null;
     private inFlight: Promise<boolean> | null = null;
     private autosavePauses = new Set<string>();
@@ -189,6 +191,14 @@ export class BookDraftStore {
                 parsed.data.bookId === this.bookId
                     ? parsed.data
                     : null;
+            const staleCleanRecord =
+                record &&
+                !record.pending &&
+                record.base.revision === base.revision &&
+                !workingDirty(base, record.working, record.basePages);
+            if (staleCleanRecord) {
+                await this.queueRemove();
+            }
             if (saved && !record)
                 this.publish({
                     storageWarning:
@@ -198,7 +208,7 @@ export class BookDraftStore {
                 base,
                 working: freshWorking(base),
                 loading: false,
-                recovery: record,
+                recovery: staleCleanRecord ? null : record,
                 error: null,
             });
         } catch (cause) {
@@ -213,6 +223,7 @@ export class BookDraftStore {
         this.pending = record.pending;
         this.pendingWorking = record.pendingWorking;
         this.blankSource = record.blankSource;
+        this.blankSourceAspect = record.blankSource ? record.base.geometry.pageAspect : null;
         this.blankUpload = record.blankUpload;
         this.basePages = record.basePages;
         this.assets = record.assets;
@@ -382,6 +393,8 @@ export class BookDraftStore {
         blank = false,
     ) {
         const working = this.state.working as WorkingBook;
+        if (working.pages.length >= MAX_BOOK_PAGES)
+            throw new Error(`Mỗi sách chứa tối đa ${MAX_BOOK_PAGES} trang.`);
         const id = crypto.randomUUID(),
             index =
                 after === undefined
@@ -450,8 +463,8 @@ export class BookDraftStore {
         const pages = file.pages.filter((row) => selectedSet.has(row.key));
         if (!pages.length || pages.length !== selected.length || (replaceId && pages.length !== 1))
             throw new Error('Chọn trang cần nhập.');
-        if (!replaceId && working.pages.length + pages.length > 1000)
-            throw new Error('Mỗi sách chứa tối đa 1000 trang.');
+        if (!replaceId && working.pages.length + pages.length > MAX_BOOK_PAGES)
+            throw new Error(`Mỗi sách chứa tối đa ${MAX_BOOK_PAGES} trang.`);
         const original = replaceId ? await this.loadPage(replaceId) : null;
         const keepBackground = Boolean(replaceId && original && options.keepCurrentBackground);
         const existing = new Set(working.pages.map((row) => row.id));
@@ -542,8 +555,13 @@ export class BookDraftStore {
         return destinations.get(pages[0].key) as string;
     }
     async duplicatePage(id: string) {
+        const workingBefore = this.state.working as WorkingBook;
+        if (workingBefore.pages.length >= MAX_BOOK_PAGES)
+            throw new Error(`Mỗi sách chứa tối đa ${MAX_BOOK_PAGES} trang.`);
         const source = await this.loadPage(id),
             working = this.state.working as WorkingBook;
+        if (working.pages.length >= MAX_BOOK_PAGES)
+            throw new Error(`Mỗi sách chứa tối đa ${MAX_BOOK_PAGES} trang.`);
         const nextId = crypto.randomUUID(),
             index = working.pages.findIndex((page) => page.id === id) + 1;
         const copy = {
@@ -720,18 +738,15 @@ export class BookDraftStore {
             void this.flush();
         }, 350);
     }
-    async flush() {
-        if (this.timer) clearTimeout(this.timer);
-        this.timer = undefined;
+    private buildDraftRecord(): DraftRecord | null {
         const { base, working, recovery } = this.state;
-        if (!base || !working || recovery) return;
-        if (!this.state.dirty && !this.state.uncertain && !this.pending) return this.queueRemove();
+        if (!base || !working || recovery) return null;
         const safe = safeCheckpoint(this.materialize(working), {
             ...this.basePages,
             ...this.lastValid,
         });
         this.lastValid = safe.overrides;
-        const record: DraftRecord = {
+        return {
             pending: this.pending,
             pendingWorking: this.pendingWorking,
             blankSource: this.blankSource,
@@ -746,9 +761,37 @@ export class BookDraftStore {
             assets: this.assets,
             temporaryImages: [...this.temporaryImages],
         };
+    }
+    private clearStorageWarning() {
+        if (!this.disposed && this.state.storageWarning) this.publish({ storageWarning: null });
+    }
+    flushImmediate() {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = undefined;
+        const { base, working, recovery } = this.state;
+        if (!base || !working || recovery) return;
+        if (!this.state.dirty && !this.state.uncertain && !this.pending) {
+            if (!this.deps.storage.removeImmediate?.(this.key)) void this.queueRemove();
+            return;
+        }
+        const record = this.buildDraftRecord();
+        if (!record) return;
+        if (!this.deps.storage.writeImmediate?.(this.key, record)) void this.flush();
+    }
+    async flush() {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = undefined;
+        const { base, working, recovery } = this.state;
+        if (!base || !working || recovery) return;
+        if (!this.state.dirty && !this.state.uncertain && !this.pending) return this.queueRemove();
+        const record = this.buildDraftRecord();
+        if (!record) return;
         this.writes = this.writes
             .catch(() => {})
-            .then(() => this.deps.storage.write(this.key, record))
+            .then(async () => {
+                await this.deps.storage.write(this.key, record);
+                this.clearStorageWarning();
+            })
             .catch(() => this.storageWarning());
         return this.writes;
     }
@@ -757,7 +800,10 @@ export class BookDraftStore {
         this.timer = undefined;
         this.writes = this.writes
             .catch(() => {})
-            .then(() => this.deps.storage.remove(this.key))
+            .then(async () => {
+                await this.deps.storage.remove(this.key);
+                this.clearStorageWarning();
+            })
             .catch(() => this.storageWarning());
         return this.writes;
     }
@@ -855,11 +901,17 @@ export class BookDraftStore {
             )
         )
             return;
+        const aspect = (this.state.base as BookDraftSnapshot).geometry.pageAspect;
+        if (this.blankSource && this.blankSourceAspect !== aspect) {
+            this.blankSource = null;
+            this.blankSourceAspect = null;
+            this.blankUpload = null;
+        }
         if (!this.blankSource) {
             if (!this.deps.prepareBlankImage)
                 throw new Error('Chưa tải được ảnh trang trắng. Hãy thử lưu lại.');
             const asset = await this.deps.prepareBlankImage(
-                (this.state.base as BookDraftSnapshot).geometry.pageAspect,
+                aspect,
                 this.blankUpload,
                 (checkpoint) => {
                     this.blankUpload = checkpoint;
@@ -869,8 +921,11 @@ export class BookDraftStore {
                 this.controller.signal,
             );
             this.blankSource = asset;
+            this.blankSourceAspect = aspect;
             this.blankUpload = null;
             this.registerAsset(asset, true);
+        } else if (!this.assets[this.blankSource.id]) {
+            this.registerAsset(this.blankSource, true);
         }
         const current = this.state.working as WorkingBook,
             overrides = { ...current.overrides };
@@ -990,6 +1045,9 @@ export class BookDraftStore {
                 this.basePages = current ? { [current.id]: current } : {};
                 this.lastValid = this.basePages;
                 this.assets = {};
+                this.blankSource = null;
+                this.blankSourceAspect = null;
+                this.blankUpload = null;
                 this.past = [];
                 this.future = [];
                 this.pending = null;

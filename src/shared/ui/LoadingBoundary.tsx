@@ -103,6 +103,7 @@ export function LoadingBoundary({
             {loading && !boot.current && (
                 <div
                     ref={host}
+                    data-loading-overlay=""
                     className={
                         fullScreen
                             ? 'fixed inset-0 z-50 overflow-y-auto'

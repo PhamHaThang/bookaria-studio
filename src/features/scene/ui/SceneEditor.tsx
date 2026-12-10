@@ -132,6 +132,7 @@ function SceneEditorContent({
     page,
     book,
     disabled,
+    loadingPageId,
     onBusyChange,
     onRecognition,
     onReplacePageImage,
@@ -139,6 +140,7 @@ function SceneEditorContent({
     page: Page;
     book: BookDetail;
     disabled: boolean;
+    loadingPageId?: string;
     onBusyChange: (busy: boolean) => void;
     onRecognition: () => void;
     onReplacePageImage: (asset: Asset, context: ImageAttachmentContext) => Promise<void>;
@@ -1431,6 +1433,7 @@ function SceneEditorContent({
                             requestAction={pageAction.request}
                             book={book}
                             pageId={page.id}
+                            loadingPageId={loadingPageId}
                             dirty={editor.dirty || workflowInvalid || settingsDirty}
                             disabled={blocked}
                             onBusyChange={setPagesBusy}

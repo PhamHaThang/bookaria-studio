@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { LoadingScreen } from '@/shared/ui/LoadingScreen';
+import { Spinner } from '@/shared/ui/primitives/spinner';
 import { assetsApi } from '../features/assets';
 import { uploadFile } from '../features/assets/api/upload-file';
 import { auth, useAuth } from '../features/auth';
@@ -23,7 +24,15 @@ import type { Asset, BookDetail, Page } from '../shared/contracts/dto.schema';
 import { Button } from '../shared/ui/Button';
 import { Feedback } from '../shared/ui/Feedback';
 
-function PageEditor({ page, book }: { page: Page; book: BookDetail }) {
+function PageEditor({
+    page,
+    book,
+    switchingToPageId,
+}: {
+    page: Page;
+    book: BookDetail;
+    switchingToPageId?: string;
+}) {
     const { store, state: bookDraftState } = useBookDraft();
     const { user } = useAuth(),
         cache = useQueryClient(),
@@ -142,17 +151,47 @@ function PageEditor({ page, book }: { page: Page; book: BookDetail }) {
         checkpoint.current = null;
     }
 
+    const [showSwitchIndicator, setShowSwitchIndicator] = useState(false);
+    useEffect(() => {
+        if (!switchingToPageId) {
+            setShowSwitchIndicator(false);
+            return;
+        }
+        const timer = window.setTimeout(() => setShowSwitchIndicator(true), 120);
+        return () => window.clearTimeout(timer);
+    }, [switchingToPageId]);
+    const switchingPageNumber = switchingToPageId
+        ? book.pages.findIndex((item) => item.id === switchingToPageId) + 1
+        : 0;
     return (
-        <div className="page-editor-screen" data-mode="content">
+        <div className="page-editor-screen relative" data-mode="content">
             <Feedback success={createdNotice} warning={createdWarning} warningMode="toast" />
             <SceneEditor
                 page={page}
                 book={book}
-                disabled={markerBusy || scoring}
+                disabled={markerBusy || scoring || Boolean(switchingToPageId)}
+                loadingPageId={switchingToPageId}
                 onBusyChange={setSceneBusy}
                 onRecognition={() => setMarkerOpen(true)}
                 onReplacePageImage={replaceBackground}
             />
+            {switchingToPageId && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="pointer-events-auto fixed inset-0 z-20 flex items-center justify-center bg-background/15 transition-opacity duration-150 motion-reduce:transition-none"
+                    style={{ opacity: showSwitchIndicator ? 1 : 0 }}
+                >
+                    <div className="flex items-center gap-2.5 rounded-full border border-border bg-surface/95 px-4 py-2 text-foreground text-sm shadow-sm backdrop-blur-sm">
+                        <Spinner className="size-4 text-muted-foreground" aria-hidden="true" />
+                        <span>
+                            {switchingPageNumber > 0
+                                ? `Đang mở trang ${switchingPageNumber}…`
+                                : 'Đang mở trang…'}
+                        </span>
+                    </div>
+                </div>
+            )}
             {markerOpen && (
                 <ArMarkerDialog
                     page={page}
@@ -187,6 +226,8 @@ function PageDetailContent({ bookId, pageId }: { bookId: string; pageId: string 
         { store, state } = useBookDraft(),
         navigate = useNavigate();
     const page = store.getPage(pageId);
+    const lastPageRef = useRef<Page | null>(null);
+    if (page) lastPageRef.current = page;
     const summaries = state.working?.pages || [];
     const previousPages = useRef(summaries);
     const exists = summaries.some((item) => item.id === pageId);
@@ -203,6 +244,21 @@ function PageDetailContent({ bookId, pageId }: { bookId: string; pageId: string 
         refetchOnWindowFocus: false,
     });
     useEffect(() => {
+        if (!page || summaries.length <= 1) return;
+        const index = summaries.findIndex((item) => item.id === pageId);
+        if (index < 0) return;
+        const neighborIds = [index + 1, index - 1, index + 2]
+            .map((neighborIndex) => summaries[neighborIndex]?.id)
+            .filter((id): id is string => Boolean(id && id !== pageId && !store.getPage(id)));
+        if (!neighborIds.length) return;
+        const timer = window.setTimeout(() => {
+            for (const neighborId of neighborIds) {
+                void store.prefetchPage(neighborId);
+            }
+        }, 250);
+        return () => window.clearTimeout(timer);
+    }, [page, pageId, summaries, store]);
+    useEffect(() => {
         store.activate(pageId);
         if (!exists) {
             const nextId = pageAfterRemoval(previousPages.current, summaries, pageId);
@@ -212,6 +268,18 @@ function PageDetailContent({ bookId, pageId }: { bookId: string; pageId: string 
         }
         previousPages.current = summaries;
     }, [store, pageId, exists, summaries, bookId, navigate]);
+    const currentBook = useMemo(
+        () =>
+            book.data
+                ? {
+                      ...book.data,
+                      pages: summaries,
+                      pageCount: summaries.length,
+                      ...state.base?.geometry,
+                  }
+                : null,
+        [book.data, summaries, state.base?.geometry],
+    );
     const problem = (!book.data && book.error) || (!page && detail.error);
     if (problem)
         return (
@@ -229,15 +297,24 @@ function PageDetailContent({ bookId, pageId }: { bookId: string; pageId: string 
                 <Link to="/books">Về Studio</Link>
             </div>
         );
-    if (!book.data || (!page && summaries.length > 0))
+    const fallbackPage =
+        !page &&
+        exists &&
+        lastPageRef.current &&
+        summaries.some((item) => item.id === lastPageRef.current?.id)
+            ? lastPageRef.current
+            : null;
+    if (!currentBook || (!page && !fallbackPage && summaries.length > 0))
         return <LoadingScreen fullScreen message="Đang tải trang sách…" />;
-    if (!book.data) return null;
-    const currentBook = {
-        ...book.data,
-        pages: summaries,
-        pageCount: summaries.length,
-        ...state.base?.geometry,
-    };
+    if (!page && fallbackPage)
+        return (
+            <PageEditor
+                key={fallbackPage.id}
+                page={fallbackPage}
+                book={currentBook}
+                switchingToPageId={pageId}
+            />
+        );
     if (!page) return <EmptyBookEditor book={currentBook} />;
     return <PageEditor key={pageId} page={page} book={currentBook} />;
 }

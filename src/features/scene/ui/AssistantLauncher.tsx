@@ -102,7 +102,8 @@ export function AssistantLauncher({
                 className="pointer-events-none"
                 state={state}
                 size={64}
-                animate={!disabled}
+                animate
+                paused={disabled}
                 followPointer={!disabled}
             />
         </button>
