@@ -28,6 +28,7 @@ type PhonePreviewProps = {
     bookId: string;
     pageId: string;
     unsaved: boolean;
+    onSave?: () => Promise<string | null>;
     onClose: () => void;
 };
 
@@ -35,7 +36,7 @@ export function PhonePreviewDialog(props: PhonePreviewProps) {
     return <PhonePreviewSession key={`${props.bookId}:${props.pageId}`} {...props} />;
 }
 
-function PhonePreviewSession({ bookId, pageId, unsaved, onClose }: PhonePreviewProps) {
+function PhonePreviewSession({ bookId, pageId, unsaved, onSave, onClose }: PhonePreviewProps) {
     const [scope, setScope] = useState<'PAGE' | 'BOOK'>('PAGE');
     const [jobId, setJobId] = useState<string | null>(null);
     const [followingExisting, setFollowingExisting] = useState(false);
@@ -150,7 +151,8 @@ function PhonePreviewSession({ bookId, pageId, unsaved, onClose }: PhonePreviewP
         setPaused(false);
     }
     async function create() {
-        if (posting.current || busy || jobId || unsaved || configError || link) return;
+        if (posting.current || busy || jobId || configError || link) return;
+        if (unsaved && !onSave) return;
         posting.current = true;
         setBusy(true);
         setError('');
@@ -159,6 +161,16 @@ function PhonePreviewSession({ bookId, pageId, unsaved, onClose }: PhonePreviewP
         setPaused(false);
         setFollowingExisting(false);
         try {
+            if (unsaved && onSave) {
+                setStatus('Đang lưu thay đổi trước khi tạo liên kết…');
+                const saveError = await onSave();
+                if (!alive.current) return;
+                if (saveError) {
+                    setStatus('');
+                    setError(saveError);
+                    return;
+                }
+            }
             const result = await createPreviewApi(apiClient).create(
                 bookId,
                 scope === 'PAGE' ? { scope, pageId } : { scope },
@@ -206,8 +218,9 @@ function PhonePreviewSession({ bookId, pageId, unsaved, onClose }: PhonePreviewP
                 <div className="flex flex-col gap-5">
                     {unsaved && (
                         <Alert tone="warning" className="mb-0">
-                            Lưu nội dung trang trước khi tạo liên kết. Bản xem nhanh trong Studio
-                            vẫn dùng được khi chưa lưu.
+                            {onSave
+                                ? 'Có thay đổi chưa lưu. Bấm bên dưới để lưu sách và tạo liên kết AR mới nhất.'
+                                : 'Lưu nội dung trang trước khi tạo liên kết. Bản xem nhanh trong Studio vẫn dùng được khi chưa lưu.'}
                         </Alert>
                     )}
                     <Field>
@@ -234,12 +247,15 @@ function PhonePreviewSession({ bookId, pageId, unsaved, onClose }: PhonePreviewP
                     )}
                     {!link && (
                         <Button
-                            disabled={unsaved || busy || !!jobId || !!configError}
+                            disabled={(unsaved && !onSave) || busy || !!jobId || !!configError}
                             onClick={() => {
                                 void create();
                             }}
                         >
-                            {(busy || (!!jobId && !paused)) && <Spinner />}Tạo liên kết xem trước
+                            {(busy || (!!jobId && !paused)) && <Spinner />}
+                            {unsaved && onSave
+                                ? 'Lưu & tạo liên kết xem trước'
+                                : 'Tạo liên kết xem trước'}
                         </Button>
                     )}
                     {status && (

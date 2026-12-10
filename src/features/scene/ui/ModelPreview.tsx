@@ -359,6 +359,42 @@ export default function ModelPreview({
                     }
                     root = model.scene;
                     framed = normalizePreviewModel(root);
+                    const restPose: Array<{
+                        node: THREE.Object3D;
+                        position: THREE.Vector3;
+                        quaternion: THREE.Quaternion;
+                        scale: THREE.Vector3;
+                        morphTargetInfluences?: number[];
+                    }> = [];
+                    root.traverse((node) => {
+                        const mesh = node as THREE.Mesh;
+                        restPose.push({
+                            node,
+                            position: node.position.clone(),
+                            quaternion: node.quaternion.clone(),
+                            scale: node.scale.clone(),
+                            ...(Array.isArray(mesh.morphTargetInfluences)
+                                ? { morphTargetInfluences: [...mesh.morphTargetInfluences] }
+                                : {}),
+                        });
+                    });
+                    const restoreRestPose = () => {
+                        for (const saved of restPose) {
+                            saved.node.position.copy(saved.position);
+                            saved.node.quaternion.copy(saved.quaternion);
+                            saved.node.scale.copy(saved.scale);
+                            if (saved.morphTargetInfluences) {
+                                const mesh = saved.node as THREE.Mesh;
+                                if (Array.isArray(mesh.morphTargetInfluences)) {
+                                    for (let i = 0; i < saved.morphTargetInfluences.length; i++) {
+                                        mesh.morphTargetInfluences[i] =
+                                            saved.morphTargetInfluences[i];
+                                    }
+                                }
+                            }
+                        }
+                        root?.updateMatrixWorld(true);
+                    };
                     scene.add(framed);
                     const { width, height } = hostSize();
                     camera.aspect = Math.max(width, 1) / Math.max(height, 1);
@@ -432,6 +468,7 @@ export default function ModelPreview({
                             if (!nextAction) {
                                 mixer?.stopAllAction();
                                 action = null;
+                                restoreRestPose();
                             } else if (
                                 prevAction &&
                                 prevAction !== nextAction &&
@@ -487,16 +524,6 @@ export default function ModelPreview({
                         clips,
                     });
                     onReadyRef.current?.();
-                    if (compact && clips[0]) {
-                        const first = model.animations.find((item) => item.name === clips[0]);
-                        if (first) {
-                            action = mixer.clipAction(first);
-                            action.play();
-                            setClip(clips[0]);
-                            setPlaying(true);
-                            setClipDuration(first.duration);
-                        }
-                    }
                 } catch (cause) {
                     if (!disposed && !controller.signal.aborted)
                         setError(
@@ -673,7 +700,7 @@ export default function ModelPreview({
                                 runtime.current?.play(value);
                             }}
                             options={[
-                                { value: '', label: 'Chọn animation' },
+                                { value: '', label: 'Không hoạt ảnh' },
                                 ...info.clips.map((name) => ({ value: name, label: name })),
                             ]}
                         />
@@ -884,89 +911,111 @@ export default function ModelPreview({
                         transition={{ duration: 0.2, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
                         className="absolute right-2.5 bottom-2.5 z-20 flex max-w-[calc(100%-20px)] items-center gap-0.5 rounded-full bg-surface/85 p-1 shadow-xs backdrop-blur-sm"
                     >
-                        {info.clips.length > 1 ? (
-                            <Popover open={clipMenuOpen} onOpenChange={setClipMenuOpen}>
-                                <PopoverTrigger asChild>
+                        <Popover open={clipMenuOpen} onOpenChange={setClipMenuOpen}>
+                            <PopoverTrigger asChild>
+                                <button
+                                    type="button"
+                                    aria-label="Chọn hoạt ảnh"
+                                    title="Chọn hoạt ảnh"
+                                    onClick={(event) => event.stopPropagation()}
+                                    className="flex h-6 min-w-0 max-w-40 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] text-foreground transition-colors hover:bg-muted"
+                                >
+                                    <Clapperboard
+                                        className="size-3 shrink-0 text-muted-foreground"
+                                        aria-hidden="true"
+                                    />
+                                    <span
+                                        className={cn('truncate', !clip && 'text-muted-foreground')}
+                                    >
+                                        {clip || 'Không hoạt ảnh'}
+                                    </span>
+                                    <ChevronDown
+                                        className={cn(
+                                            'size-3 shrink-0 text-muted-foreground transition-transform duration-150',
+                                            clipMenuOpen && 'rotate-180',
+                                        )}
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                            </PopoverTrigger>
+                            <PopoverContent
+                                side="top"
+                                align="end"
+                                sideOffset={8}
+                                data-model-preview-portal="true"
+                                className="w-52 gap-0 p-1"
+                                aria-label="Danh sách hoạt ảnh"
+                                onClick={(event) => event.stopPropagation()}
+                                onEscapeKeyDown={(event) => event.stopPropagation()}
+                            >
+                                <div className="flex max-h-52 flex-col gap-0.5 overflow-y-auto">
                                     <button
                                         type="button"
-                                        aria-label="Chọn hoạt ảnh"
-                                        title="Chọn hoạt ảnh"
-                                        onClick={(event) => event.stopPropagation()}
-                                        className="flex h-6 min-w-0 max-w-40 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] text-foreground transition-colors hover:bg-muted"
+                                        onClick={() => {
+                                            setClip('');
+                                            setPlaying(false);
+                                            runtime.current?.play('');
+                                            setClipMenuOpen(false);
+                                        }}
+                                        className={cn(
+                                            'flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors',
+                                            clip === ''
+                                                ? 'bg-muted font-medium text-foreground'
+                                                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                                        )}
                                     >
-                                        <Clapperboard
-                                            className="size-3 shrink-0 text-muted-foreground"
-                                            aria-hidden="true"
-                                        />
-                                        <span className="truncate">{clip}</span>
-                                        <ChevronDown
-                                            className={cn(
-                                                'size-3 shrink-0 text-muted-foreground transition-transform duration-150',
-                                                clipMenuOpen && 'rotate-180',
-                                            )}
-                                            aria-hidden="true"
-                                        />
+                                        <span className="truncate">Không hoạt ảnh</span>
+                                        {clip === '' && (
+                                            <Check
+                                                className="size-3.5 shrink-0 text-foreground"
+                                                aria-hidden="true"
+                                            />
+                                        )}
                                     </button>
-                                </PopoverTrigger>
-                                <PopoverContent
-                                    side="top"
-                                    align="end"
-                                    sideOffset={8}
-                                    data-model-preview-portal="true"
-                                    className="w-52 gap-0 p-1"
-                                    aria-label="Danh sách hoạt ảnh"
-                                    onClick={(event) => event.stopPropagation()}
-                                    onEscapeKeyDown={(event) => event.stopPropagation()}
-                                >
-                                    <div className="flex max-h-52 flex-col gap-0.5 overflow-y-auto">
-                                        {info.clips.map((name) => {
-                                            const active = name === clip;
-                                            return (
-                                                <button
-                                                    key={name}
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setClip(name);
-                                                        setPlaying(true);
-                                                        runtime.current?.play(name);
-                                                        setClipMenuOpen(false);
-                                                    }}
-                                                    className={cn(
-                                                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors',
-                                                        active
-                                                            ? 'bg-muted font-medium text-foreground'
-                                                            : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-                                                    )}
-                                                >
-                                                    <span className="truncate">{name}</span>
-                                                    {active && (
-                                                        <Check
-                                                            className="size-3.5 shrink-0 text-foreground"
-                                                            aria-hidden="true"
-                                                        />
-                                                    )}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                </PopoverContent>
-                            </Popover>
-                        ) : (
-                            <span className="flex h-6 min-w-0 max-w-36 items-center gap-1 pr-1 pl-2 text-[11px] text-muted-foreground">
-                                <Clapperboard className="size-3 shrink-0" aria-hidden="true" />
-                                <span className="truncate">{clip}</span>
-                            </span>
-                        )}
+                                    {info.clips.map((name) => {
+                                        const active = name === clip;
+                                        return (
+                                            <button
+                                                key={name}
+                                                type="button"
+                                                onClick={() => {
+                                                    setClip(name);
+                                                    setPlaying(true);
+                                                    runtime.current?.play(name);
+                                                    setClipMenuOpen(false);
+                                                }}
+                                                className={cn(
+                                                    'flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors',
+                                                    active
+                                                        ? 'bg-muted font-medium text-foreground'
+                                                        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                                                )}
+                                            >
+                                                <span className="truncate">{name}</span>
+                                                {active && (
+                                                    <Check
+                                                        className="size-3.5 shrink-0 text-foreground"
+                                                        aria-hidden="true"
+                                                    />
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </PopoverContent>
+                        </Popover>
                         <button
                             type="button"
+                            disabled={!clip}
                             aria-label={playing ? 'Tạm dừng hoạt ảnh' : 'Phát hoạt ảnh'}
                             title={playing ? 'Tạm dừng hoạt ảnh' : 'Phát hoạt ảnh'}
                             onClick={(event) => {
                                 event.stopPropagation();
+                                if (!clip) return;
                                 runtime.current?.pause(playing);
                                 setPlaying(!playing);
                             }}
-                            className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-foreground transition-colors hover:bg-muted"
+                            className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             {playing ? (
                                 <Pause className="size-3 fill-current" aria-hidden="true" />

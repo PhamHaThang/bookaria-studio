@@ -1,10 +1,11 @@
-import { ExternalLink, List, Play, RotateCcw, Square, X } from 'lucide-react';
+import { ExternalLink, List, Play, RotateCcw, Square, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { BookDetail, Page } from '@/shared/contracts/dto.schema';
 import type { InteractionRule, Scene } from '@/shared/contracts/scene.schema';
 import { cn } from '@/shared/lib/cn';
 import { buildScene, type PageRuntime } from '@/shared/scene-runtime/buildScene';
 import type { InteractionStepEvent } from '@/shared/scene-runtime/InteractionRunner';
+import { MediaElementPool } from '@/shared/scene-runtime/MediaElementPool';
 import { askWorkflowQuestion } from '@/shared/scene-runtime/WorkflowPrompt';
 import { WorkflowState } from '@/shared/scene-runtime/WorkflowState';
 import { FormSelect } from '@/shared/ui/FormSelect';
@@ -20,6 +21,7 @@ import { ScrollArea } from '@/shared/ui/primitives/scroll-area';
 import { Spinner } from '@/shared/ui/primitives/spinner';
 import { assetsApi } from '../../assets';
 import { LocalPreviewStage } from '../../preview/model/LocalPreviewStage';
+import { PreviewRendererCache } from '../../preview/model/PreviewRendererCache';
 import { makePreviewPayload } from '../../preview/model/preview';
 import {
     type PreviewFailure,
@@ -59,6 +61,10 @@ export function InteractionTestPanel({
     | { mode: 'page' | 'layout'; rule?: InteractionRule }
     | { mode?: 'rule'; rule: InteractionRule }
 )) {
+    const [rendererCache] = useState(() => new PreviewRendererCache());
+    const [mediaPool] = useState(() => new MediaElementPool());
+    useEffect(() => () => rendererCache.dispose(), [rendererCache]);
+    useEffect(() => () => mediaPool.dispose(), [mediaPool]);
     const host = useRef<HTMLDivElement>(null);
     const controls = useRef<HTMLDivElement>(null);
     const detailsContent = useRef<HTMLDivElement>(null);
@@ -100,6 +106,7 @@ export function InteractionTestPanel({
         void revision;
         const controller = new AbortController();
         let current: PageRuntime | undefined, currentStage: LocalPreviewStage | undefined;
+        let rafId = 0;
         setState('loading');
         setPagePhase('active');
         setMessage('');
@@ -118,7 +125,12 @@ export function InteractionTestPanel({
         host.current?.addEventListener('preview-error', error);
         const element = host.current;
         void (async () => {
-            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            await new Promise<void>((resolve) => {
+                rafId = requestAnimationFrame(() => {
+                    rafId = 0;
+                    resolve();
+                });
+            });
             if (controller.signal.aborted || !element) return;
             try {
                 const isolated = structuredClone(scene);
@@ -133,54 +145,70 @@ export function InteractionTestPanel({
                     controller.signal,
                 );
                 controller.signal.throwIfAborted();
-                currentStage = new LocalPreviewStage(element);
+                currentStage = new LocalPreviewStage(element, undefined, rendererCache.acquire());
                 stage.current = currentStage;
-                current = await buildScene(payload.page, payload.assets, controller.signal, {
-                    state: new WorkflowState(undefined, payload.workflowVariables),
-                    // A native question must stay inside the surrounding modal's focus and pointer scope.
-                    question: (question, signal) =>
-                        askWorkflowQuestion(
-                            question,
-                            signal,
-                            element.closest<HTMLElement>('[role="dialog"]') ?? document.body,
-                        ),
-                    notice: (notice) => {
-                        if (!controller.signal.aborted) setMessage(notice);
-                    },
-                    log: () => {},
-                    navigate: (navigation) => {
-                        const target =
-                            navigation.target === 'page'
-                                ? book.pages.find((item) => item.id === navigation.pageId)?.title ||
-                                  'trang đã chọn'
-                                : navigation.target === 'next'
-                                  ? 'trang tiếp theo'
-                                  : navigation.target === 'previous'
-                                    ? 'trang trước'
-                                    : 'kết thúc trải nghiệm';
-                        setMessage(
-                            `Đích của nhánh: ${target}. Mở Xem trước sách để thử chuyển trang thực tế.`,
-                        );
-                    },
-                    link: (url) => {
-                        if (!controller.signal.aborted) setLink(url);
-                    },
-                    step: (event) => {
-                        if (!controller.signal.aborted) {
-                            callback.current(event);
-                            const item = { ...event, sequence: ++sequence.current };
-                            setEvents((previous) => [...previous.slice(-5), item]);
-                            const values = current?.runner.progress.snapshot().values || {};
-                            setMemory(values);
-                            memoryCallback.current?.(values);
-                            if (event.state === 'error') setState('error');
-                            if (event.state === 'cancelled' && !event.superseded) {
-                                setState('ready');
-                                setMessage('Đã dừng bước đang chạy. Bạn có thể chạy lại.');
+                current = await buildScene(
+                    payload.page,
+                    payload.assets,
+                    controller.signal,
+                    {
+                        state: new WorkflowState(undefined, payload.workflowVariables),
+                        // A native question must stay inside the surrounding modal's focus and pointer scope.
+                        question: (question, signal) =>
+                            askWorkflowQuestion(
+                                question,
+                                signal,
+                                element.closest<HTMLElement>('[role="dialog"]') ?? document.body,
+                            ),
+                        notice: (notice) => {
+                            if (!controller.signal.aborted) setMessage(notice);
+                        },
+                        log: () => {},
+                        navigate: (navigation) => {
+                            const target =
+                                navigation.target === 'page'
+                                    ? book.pages.find((item) => item.id === navigation.pageId)
+                                          ?.title || 'trang đã chọn'
+                                    : navigation.target === 'next'
+                                      ? 'trang tiếp theo'
+                                      : navigation.target === 'previous'
+                                        ? 'trang trước'
+                                        : 'kết thúc trải nghiệm';
+                            setMessage(
+                                `Đích của nhánh: ${target}. Mở Xem trước sách để thử chuyển trang thực tế.`,
+                            );
+                        },
+                        link: (url) => {
+                            if (!controller.signal.aborted) setLink(url);
+                        },
+                        step: (event) => {
+                            if (!controller.signal.aborted) {
+                                callback.current(event);
+                                const item = { ...event, sequence: ++sequence.current };
+                                setEvents((previous) => [...previous.slice(-5), item]);
+                                const values = current?.runner.progress.snapshot().values || {};
+                                setMemory(values);
+                                memoryCallback.current?.(values);
+                                if (event.state === 'error') {
+                                    const ruleName =
+                                        scene.interactions.find((r) => r.id === event.ruleId)
+                                            ?.name || 'Tương tác';
+                                    setMessage(
+                                        (prev) =>
+                                            prev ||
+                                            `“${ruleName}”, bước ${event.index + 1} gặp lỗi khi chạy thử.`,
+                                    );
+                                    setState('error');
+                                }
+                                if (event.state === 'cancelled' && !event.superseded) {
+                                    setState('ready');
+                                    setMessage('Đã dừng bước đang chạy. Bạn có thể chạy lại.');
+                                }
                             }
-                        }
+                        },
                     },
-                });
+                    { mediaPool },
+                );
                 if (controller.signal.aborted) {
                     current.dispose();
                     return;
@@ -207,19 +235,23 @@ export function InteractionTestPanel({
         })();
         return () => {
             controller.abort();
+            if (rafId) cancelAnimationFrame(rafId);
             current?.dispose();
             currentStage?.dispose();
+            if (currentStage) rendererCache.release(currentStage.renderer);
             element?.removeEventListener('preview-error', error);
             if (runtime.current === current) runtime.current = null;
             if (stage.current === currentStage) stage.current = null;
         };
-    }, [scene, rule, page, book, revision, mode]);
+    }, [scene, rule, page, book, revision, mode, rendererCache, mediaPool]);
     async function run() {
         if (!rule || !runtime.current || !['ready', 'done'].includes(state)) return;
         const current = runtime.current;
         setState('running');
         setMessage('');
         setLink(null);
+        mediaPool.primeAudio(['narration', 'bgm', 'preview-audio-1', 'preview-audio-2']);
+        mediaPool.primeVideo(['preview-video-1']);
         current.retryMedia();
         if (rule.trigger.type === 'onTap') await current.runner.fire(rule.trigger);
         else await current.runner.run(rule.id);
@@ -315,12 +347,54 @@ export function InteractionTestPanel({
                 <div
                     ref={host}
                     inert={pagePhase !== 'active' || state === 'error'}
-                    className="absolute inset-0 [--editor-ground:var(--bg-surface-subtle)]"
+                    className={cn(
+                        'absolute inset-0 transition-opacity duration-150 [--editor-ground:var(--bg-surface-subtle)] motion-reduce:transition-none',
+                        state === 'loading' ? 'opacity-0' : 'opacity-100',
+                    )}
                 />
                 {state === 'loading' && (
-                    <div className="absolute inset-0 flex items-center justify-center gap-2 bg-surface text-muted-foreground text-sm">
+                    <div
+                        role="status"
+                        className="absolute inset-0 flex items-center justify-center gap-2 bg-surface text-muted-foreground text-sm"
+                    >
                         <Spinner />
                         Đang chuẩn bị scene…
+                    </div>
+                )}
+                {state === 'error' && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-surface/95 p-6 backdrop-blur-xs">
+                        <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+                            <TriangleAlert
+                                className="size-7 text-destructive"
+                                strokeWidth={1.6}
+                                aria-hidden="true"
+                            />
+                            <p
+                                role="alert"
+                                className="m-0 break-words text-foreground text-sm leading-6"
+                            >
+                                {message || 'Chưa chạy được tương tác.'}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                                {failure?.repair ? (
+                                    <Button
+                                        size="sm"
+                                        onClick={() =>
+                                            onRepair(failure.repair as PreviewRepair, failure)
+                                        }
+                                    >
+                                        {failure.repair.kind === 'memory'
+                                            ? 'Sửa thông tin ghi nhớ'
+                                            : 'Sửa tương tác'}
+                                    </Button>
+                                ) : (
+                                    <Button size="sm" variant="outline" onClick={reset}>
+                                        <RotateCcw data-icon="inline-start" />
+                                        Thử lại
+                                    </Button>
+                                )}
+                            </div>
+                        </div>
                     </div>
                 )}
             </div>
@@ -368,6 +442,13 @@ export function InteractionTestPanel({
                                     setMessage(`“${name}” đang ẩn — cần hiện trước khi chạm.`);
                                     return;
                                 }
+                                mediaPool.primeAudio([
+                                    'narration',
+                                    'bgm',
+                                    'preview-audio-1',
+                                    'preview-audio-2',
+                                ]);
+                                mediaPool.primeVideo(['preview-video-1']);
                                 current.retryMedia(tapTarget);
                                 current.tap(tapTarget);
                             }}

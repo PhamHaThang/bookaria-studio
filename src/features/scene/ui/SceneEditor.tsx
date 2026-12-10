@@ -148,11 +148,14 @@ function SceneEditorContent({
     const [searchParams, setSearchParams] = useSearchParams();
     const [requestedRule, setRequestedRule] = useState<InteractionRequest>();
     const { store: bookDraft, state: bookDraftState } = useBookDraft();
-    const memoryBook = {
-        ...book,
-        workflowVariables:
-            bookDraftState.working?.workflowVariables || book.workflowVariables || [],
-    };
+    const workflowVariables = bookDraftState.working?.workflowVariables ?? book.workflowVariables;
+    const memoryBook = useMemo(
+        () => ({
+            ...book,
+            workflowVariables: workflowVariables ?? [],
+        }),
+        [book, workflowVariables],
+    );
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [blueprintMode, setBlueprintMode] = useState<'import' | 'export' | null>(null);
     const [assistantOpen, setAssistantOpen] = useState(false);
@@ -266,23 +269,21 @@ function SceneEditorContent({
         panel !== 'interactions' &&
         (panel !== 'properties' || selection.length > 0);
     const workspaceRef = useRef<HTMLDivElement>(null);
+    const saveCurrentDraft = useCallback(async () => {
+        if (!SceneSchema.safeParse(editor.draft).success)
+            return 'Thông số chưa hợp lệ. Hãy kiểm tra các ô được đánh dấu trước khi lưu.';
+        if (editor.conflict || editor.uncertain)
+            return 'Cần kiểm tra phiên bản trên máy chủ trước khi tiếp tục. Bản đang sửa vẫn được giữ.';
+        if (settingsDirty && (!settingsEditor.current || !(await settingsEditor.current.save())))
+            return 'Chưa lưu được thiết lập trang. Bản đang sửa vẫn được giữ; vui lòng thử lại.';
+        if (!(await commands.current.editor.save()))
+            return 'Chưa lưu được sách. Bản nháp sách vẫn được giữ; hãy kiểm tra kết nối hoặc phiên bản trên máy chủ.';
+        return null;
+    }, [editor.draft, editor.conflict, editor.uncertain, settingsDirty]);
     const saveBeforeAction = useSaveBeforeAction({
         dirty: editor.dirty || settingsDirty,
         blocked,
-        save: async () => {
-            if (!SceneSchema.safeParse(editor.draft).success)
-                return 'Thông số chưa hợp lệ. Hãy kiểm tra các ô được đánh dấu trước khi lưu.';
-            if (editor.conflict || editor.uncertain)
-                return 'Cần kiểm tra phiên bản trên máy chủ trước khi tiếp tục. Bản đang sửa vẫn được giữ.';
-            if (
-                settingsDirty &&
-                (!settingsEditor.current || !(await settingsEditor.current.save()))
-            )
-                return 'Chưa lưu được thiết lập trang. Bản đang sửa vẫn được giữ; vui lòng thử lại.';
-            if (!(await commands.current.editor.save()))
-                return 'Chưa lưu được sách. Bản nháp sách vẫn được giữ; hãy kiểm tra kết nối hoặc phiên bản trên máy chủ.';
-            return null;
-        },
+        save: saveCurrentDraft,
     });
     const pageAction = useSaveBeforeAction({
         dirty: settingsDirty,
@@ -1421,6 +1422,7 @@ function SceneEditorContent({
                             book={memoryBook}
                             scene={editor.draft}
                             unsaved={editor.dirty || settingsDirty}
+                            onSave={saveCurrentDraft}
                             onRepair={repairPreview}
                         />
                     </section>

@@ -1031,6 +1031,11 @@ function AssistantChat({
         snapshot: string;
         feedbackError?: string;
     } | null>(null);
+    const previewVariables = preview?.variables;
+    const previewBook = useMemo(
+        () => (previewVariables ? { ...book, workflowVariables: previewVariables } : book),
+        [book, previewVariables],
+    );
     const request = useRef<AbortController | null>(null);
     const pendingBefore = useRef<ChatSession | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
@@ -3133,7 +3138,7 @@ function AssistantChat({
                             embedded
                             scene={preview.scene}
                             page={preview.page}
-                            book={{ ...book, workflowVariables: preview.variables }}
+                            book={previewBook}
                             {...(preview.mode === 'rule' && preview.rule
                                 ? { mode: 'rule', rule: preview.rule }
                                 : { mode: preview.mode === 'layout' ? 'layout' : 'page' })}

@@ -56,6 +56,7 @@ export function LocalPreviewPanel(props: {
     scene: Scene;
     unsaved: boolean;
     initialView?: PreviewView;
+    onSave?: () => Promise<string | null>;
     onRepair?: (repair: PreviewRepair, pageId: string) => void;
 }) {
     const [rendererCache] = useState(() => new PreviewRendererCache());
@@ -79,6 +80,7 @@ function ActivePreview({
     initialView,
     rendererCache,
     mediaPool,
+    onSave,
     onRepair,
 }: {
     page: Page;
@@ -88,6 +90,7 @@ function ActivePreview({
     initialView?: PreviewView;
     rendererCache: PreviewRendererCache;
     mediaPool: MediaElementPool;
+    onSave?: () => Promise<string | null>;
     onRepair?: (repair: PreviewRepair, pageId: string) => void;
 }) {
     const bookDraft = useOptionalBookDraft();
@@ -98,7 +101,21 @@ function ActivePreview({
         () => book.pages.toSorted((a, b) => a.orderIndex - b.orderIndex),
         [book.pages],
     );
-    const [previewPageId, setPreviewPageId] = useState(() => pages[0]?.id || page.id);
+    const [previewPageId, setPreviewPageId] = useState(() => page.id);
+    const latest = useRef({ page, book, scene, pages, initialView, bookDraft });
+    latest.current = { page, book, scene, pages, initialView, bookDraft };
+    const previewSignature = useMemo(
+        () =>
+            JSON.stringify({
+                previewPageId,
+                pageId: page.id,
+                aspect: book.pageAspect,
+                imageUrl: previewPageId === page.id ? page.image.url : undefined,
+                settings: previewPageId === page.id ? page.settings : undefined,
+                scene: previewPageId === page.id ? scene : undefined,
+            }),
+        [previewPageId, page.id, page.image.url, page.settings, book.pageAspect, scene],
+    );
     const previewIndex = Math.max(
         0,
         pages.findIndex((item) => item.id === previewPageId),
@@ -111,18 +128,23 @@ function ActivePreview({
         muted = useRef(false),
         autoStart = useRef(false);
     const [revision, setRevision] = useState(0),
-        [state, setState] = useState<'loading' | 'ready' | 'playing' | 'error'>('loading');
+        [state, setState] = useState<'loading' | 'ready' | 'starting' | 'playing' | 'error'>(
+            'loading',
+        );
+    const [curtainVisible, setCurtainVisible] = useState(true);
     const [error, setError] = useState(''),
         [isMuted, setIsMuted] = useState(false),
         [phone, setPhone] = useState(false);
     const [failure, setFailure] = useState<PreviewFailure | null>(null);
     const [problems, setProblems] = useState<InteractionProblem[]>([]);
     useEffect(() => {
+        void previewSignature;
         void revision;
         if (!host.current) return;
         const controller = new AbortController(),
             element = host.current;
         let currentStage: LocalPreviewStage | undefined, currentRuntime: PageRuntime | undefined;
+        let leaving = false;
         setState('loading');
         setError('');
         setFailure(null);
@@ -141,11 +163,18 @@ function ActivePreview({
         element.addEventListener('preview-error', contextError);
         void (async () => {
             try {
+                const {
+                    page: currentPage,
+                    book: currentBook,
+                    scene: currentScene,
+                    initialView: currentInitialView,
+                    bookDraft: currentBookDraft,
+                } = latest.current;
                 const initialForPage =
                     loadedPageId.current === previewPageId
                         ? view.current
-                        : previewPageId === page.id
-                          ? initialView
+                        : previewPageId === currentPage.id
+                          ? currentInitialView
                           : undefined;
                 await retiring.current;
                 controller.signal.throwIfAborted();
@@ -153,15 +182,17 @@ function ActivePreview({
                 controller.signal.throwIfAborted();
                 loadedPageId.current = previewPageId;
                 const previewPage =
-                    previewPageId === page.id
-                        ? page
-                        : bookDraft
-                          ? await bookDraft.loadPage(previewPageId)
+                    previewPageId === currentPage.id
+                        ? currentPage
+                        : currentBookDraft
+                          ? await currentBookDraft.loadPage(previewPageId)
                           : await pagesApi.detail(previewPageId, controller.signal);
                 const payload = await makePreviewPayload(
                     previewPage,
-                    book,
-                    structuredClone(previewPageId === page.id ? scene : previewPage.scene),
+                    currentBook,
+                    structuredClone(
+                        previewPageId === currentPage.id ? currentScene : previewPage.scene,
+                    ),
                     assetsApi.detail,
                     controller.signal,
                     { allowInvalidInteractions: true },
@@ -180,7 +211,7 @@ function ActivePreview({
                     controller.signal,
                     {
                         notice: (message) => {
-                            if (!controller.signal.aborted)
+                            if (!controller.signal.aborted && !leaving)
                                 toast.warning(message, { id: 'local-preview-media' });
                         },
                         log: () => {},
@@ -190,7 +221,7 @@ function ActivePreview({
                         },
                         navigate: (navigation) =>
                             queueMicrotask(() => {
-                                if (controller.signal.aborted) return;
+                                if (controller.signal.aborted || leaving) return;
                                 if (++automaticHops.current > 8) {
                                     toast.error(
                                         'Luồng đang chuyển trang liên tục. Kiểm tra sự kiện vào trang.',
@@ -207,13 +238,18 @@ function ActivePreview({
                                     );
                                     return;
                                 }
-                                const index = pages.findIndex((item) => item.id === previewPageId);
+                                const currentPages = latest.current.pages;
+                                const index = currentPages.findIndex(
+                                    (item) => item.id === previewPageId,
+                                );
                                 const next =
                                     navigation.target === 'next'
-                                        ? pages[index + 1]
+                                        ? currentPages[index + 1]
                                         : navigation.target === 'previous'
-                                          ? pages[index - 1]
-                                          : pages.find((item) => item.id === navigation.pageId);
+                                          ? currentPages[index - 1]
+                                          : currentPages.find(
+                                                (item) => item.id === navigation.pageId,
+                                            );
                                 if (!next || next.id === previewPageId) {
                                     toast.info('Không có trang tiếp theo ở hướng này.');
                                     return;
@@ -223,7 +259,7 @@ function ActivePreview({
                                 setPreviewPageId(next.id);
                             }),
                         link: (url) => {
-                            if (!controller.signal.aborted && /^https?:\/\//i.test(url))
+                            if (!controller.signal.aborted && !leaving && /^https?:\/\//i.test(url))
                                 window.open(url, '_blank', 'noopener,noreferrer');
                         },
                     },
@@ -237,8 +273,7 @@ function ActivePreview({
                 currentStage.setRuntime(currentRuntime, payload.page);
                 currentRuntime.mute(muted.current);
                 if (autoStart.current) {
-                    currentStage.start();
-                    setState('playing');
+                    setState('starting');
                 } else setState('ready');
             } catch (cause) {
                 if (!controller.signal.aborted) {
@@ -249,14 +284,15 @@ function ActivePreview({
             }
         })();
         return () => {
+            leaving = true;
             view.current = currentStage?.getView() || view.current;
             if (currentRuntime) {
                 const previous = currentRuntime;
-                const leaving = previous.leave().finally(() => {
+                const leavingTask = previous.leave().finally(() => {
                     previous.dispose();
                     controller.abort();
                 });
-                retiring.current = Promise.all([retiring.current, leaving])
+                retiring.current = Promise.all([retiring.current, leavingTask])
                     .then(() => undefined)
                     .catch(() => undefined);
             } else controller.abort();
@@ -267,18 +303,12 @@ function ActivePreview({
             element.removeEventListener('preview-error', contextError);
             toast.dismiss('local-preview-media');
         };
-    }, [
-        page,
-        book,
-        scene,
-        revision,
-        previewPageId,
-        initialView,
-        rendererCache,
-        mediaPool,
-        bookDraft,
-        pages,
-    ]);
+    }, [previewSignature, revision, previewPageId, rendererCache, mediaPool]);
+    useEffect(() => {
+        if (state !== 'starting' || curtainVisible || !stage.current) return;
+        stage.current.start();
+        setState('playing');
+    }, [state, curtainVisible]);
     const start = () => {
         if (state !== 'ready') return;
         autoStart.current = true;
@@ -337,7 +367,11 @@ function ActivePreview({
                 </Alert>
             )}
             <div className="relative min-h-0 flex-1" data-testid="local-preview-stage">
-                <LoadingBoundary compact message="Đang chuẩn bị bản xem trước…">
+                <LoadingBoundary
+                    compact
+                    message="Đang chuẩn bị bản xem trước…"
+                    onLoadingChange={setCurtainVisible}
+                >
                     <div
                         ref={host}
                         inert={state !== 'playing'}
@@ -353,7 +387,7 @@ function ActivePreview({
                         <PreviewPageStrip
                             pages={pages}
                             currentPageId={previewPageId}
-                            loading={state === 'loading'}
+                            loading={state === 'loading' || state === 'starting'}
                             onSelect={(id) => {
                                 if (id === previewPageId) return;
                                 setState('loading');
@@ -408,7 +442,7 @@ function ActivePreview({
                             Thử AR
                         </Button>
                     </fieldset>
-                    {state !== 'playing' && (
+                    {state !== 'playing' && state !== 'starting' && (
                         <div className="absolute inset-0 flex items-center justify-center bg-surface p-6">
                             <div className="flex max-w-96 flex-col items-center gap-8 text-center">
                                 {state === 'loading' ? (
@@ -484,6 +518,7 @@ function ActivePreview({
                     bookId={book.id}
                     pageId={previewPageId}
                     unsaved={unsaved}
+                    onSave={onSave}
                     onClose={() => setPhone(false)}
                 />
             )}

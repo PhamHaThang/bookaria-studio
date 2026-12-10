@@ -16,6 +16,7 @@ import type { Asset } from '@/shared/contracts/dto.schema';
 import { cn } from '@/shared/lib/cn';
 import { Button } from '@/shared/ui/primitives/button';
 import { Slider } from '@/shared/ui/primitives/slider';
+import { Spinner } from '@/shared/ui/primitives/spinner';
 import { assetDuration } from './AssetPreviewMedia';
 
 const MIN_ZOOM = 1;
@@ -40,7 +41,17 @@ export function InlineImagePreview({ asset, onClose }: { asset: Asset; onClose: 
     const [zoom, setZoom] = useState(1);
     const [offset, setOffset] = useState({ x: 0, y: 0 });
     const [dragging, setDragging] = useState(false);
+    const [loaded, setLoaded] = useState(false);
     const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        void asset.url;
+        setZoom(1);
+        setOffset({ x: 0, y: 0 });
+        setDragging(false);
+        setLoaded(false);
+        setFailed(false);
+    }, [asset.url]);
 
     useEffect(() => {
         const stage = stageRef.current;
@@ -132,19 +143,59 @@ export function InlineImagePreview({ asset, onClose }: { asset: Asset; onClose: 
                     Chưa tải được ảnh xem trước.
                 </p>
             ) : (
-                <img
-                    src={asset.url}
-                    alt={asset.name}
-                    draggable={false}
-                    onError={() => setFailed(true)}
-                    className={cn(
-                        'max-h-full min-h-0 min-w-0 max-w-full object-contain',
-                        !dragging && !reducedMotion && 'transition-transform duration-200 ease-out',
+                <>
+                    {!loaded && asset.thumbnailUrl && asset.thumbnailUrl !== asset.url && (
+                        <img
+                            src={asset.thumbnailUrl}
+                            alt=""
+                            aria-hidden="true"
+                            draggable={false}
+                            className="pointer-events-none absolute inset-3 m-auto max-h-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] scale-[1.01] object-contain opacity-70 blur-[2px]"
+                        />
                     )}
-                    style={{
-                        transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${zoom})`,
-                    }}
-                />
+                    <img
+                        ref={(img) => {
+                            if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+                        }}
+                        src={asset.url}
+                        alt={asset.name}
+                        draggable={false}
+                        onLoad={() => setLoaded(true)}
+                        onError={() => setFailed(true)}
+                        className={cn(
+                            'relative max-h-full min-h-0 min-w-0 max-w-full object-contain',
+                            !reducedMotion && 'transition-opacity duration-200',
+                            !loaded && 'opacity-0',
+                            !dragging &&
+                                !reducedMotion &&
+                                'transition-[transform,opacity] duration-200 ease-out',
+                        )}
+                        style={{
+                            transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${zoom})`,
+                        }}
+                    />
+                    {!loaded && (
+                        <motion.div
+                            role="status"
+                            initial={reducedMotion ? false : { opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{
+                                duration: 0.2,
+                                delay: reducedMotion ? 0 : 0.18,
+                                ease: EASE,
+                            }}
+                            className="pointer-events-none absolute inset-0 z-10 grid place-items-center"
+                        >
+                            <span className="grid size-9 place-items-center rounded-full bg-surface/85 shadow-xs backdrop-blur-sm">
+                                <Spinner
+                                    className="size-4 text-muted-foreground"
+                                    aria-hidden="true"
+                                />
+                            </span>
+                            <span className="sr-only">Đang tải ảnh xem trước…</span>
+                        </motion.div>
+                    )}
+                </>
             )}
             <motion.div
                 initial={reducedMotion ? false : { opacity: 0, y: -4 }}
@@ -225,7 +276,14 @@ export function InlineImagePreview({ asset, onClose }: { asset: Asset; onClose: 
 
 export function InlineVideoPreview({ asset, onClose }: { asset: Asset; onClose: () => void }) {
     const reducedMotion = useReducedMotion();
+    const [ready, setReady] = useState(false);
     const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        void asset.url;
+        setReady(false);
+        setFailed(false);
+    }, [asset.url]);
 
     return (
         <div className="relative grid size-full min-h-0 min-w-0 place-items-center overflow-hidden bg-neutral-950">
@@ -234,19 +292,45 @@ export function InlineVideoPreview({ asset, onClose }: { asset: Asset; onClose: 
                     Chưa phát được video xem trước.
                 </p>
             ) : (
-                <video
-                    src={asset.url}
-                    poster={asset.thumbnailUrl || undefined}
-                    controls
-                    autoPlay
-                    playsInline
-                    preload="metadata"
-                    aria-label={`Xem trước video ${asset.name}`}
-                    onError={() => setFailed(true)}
-                    className="size-full min-h-0 min-w-0 object-contain"
-                >
-                    <track kind="captions" />
-                </video>
+                <>
+                    <video
+                        key={asset.url}
+                        src={asset.url}
+                        poster={asset.thumbnailUrl || undefined}
+                        controls
+                        autoPlay
+                        playsInline
+                        preload="metadata"
+                        aria-label={`Xem trước video ${asset.name}`}
+                        onLoadedData={() => setReady(true)}
+                        onCanPlay={() => setReady(true)}
+                        onError={() => setFailed(true)}
+                        className="size-full min-h-0 min-w-0 object-contain"
+                    >
+                        <track kind="captions" />
+                    </video>
+                    {!ready && (
+                        <motion.div
+                            role="status"
+                            initial={reducedMotion ? false : { opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{
+                                duration: 0.2,
+                                delay: reducedMotion ? 0 : 0.22,
+                                ease: EASE,
+                            }}
+                            className="pointer-events-none absolute inset-0 z-10 grid place-items-center"
+                        >
+                            <span className="grid size-9 place-items-center rounded-full bg-surface/85 shadow-xs backdrop-blur-sm">
+                                <Spinner
+                                    className="size-4 text-muted-foreground"
+                                    aria-hidden="true"
+                                />
+                            </span>
+                            <span className="sr-only">Đang tải video xem trước…</span>
+                        </motion.div>
+                    )}
+                </>
             )}
             <motion.div
                 initial={reducedMotion ? false : { opacity: 0, y: -4 }}
@@ -277,6 +361,7 @@ export function InlineAudioPreview({ asset, onClose }: { asset: Asset; onClose: 
     const reducedMotion = useReducedMotion();
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const [playing, setPlaying] = useState(false);
+    const [buffering, setBuffering] = useState(false);
     const [muted, setMuted] = useState(false);
     const [loop, setLoop] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
@@ -284,6 +369,12 @@ export function InlineAudioPreview({ asset, onClose }: { asset: Asset; onClose: 
     const [failed, setFailed] = useState(false);
 
     useEffect(() => {
+        void asset.url;
+        setPlaying(false);
+        setBuffering(false);
+        setCurrentTime(0);
+        setDuration(asset.meta.durationSec ?? 0);
+        setFailed(false);
         const audio = audioRef.current;
         if (!audio) return;
         const promise = audio.play();
@@ -296,7 +387,7 @@ export function InlineAudioPreview({ asset, onClose }: { asset: Asset; onClose: 
         return () => {
             audio.pause();
         };
-    }, []);
+    }, [asset.url, asset.meta.durationSec]);
 
     function togglePlay() {
         const audio = audioRef.current;
@@ -326,8 +417,17 @@ export function InlineAudioPreview({ asset, onClose }: { asset: Asset; onClose: 
                 muted={muted}
                 preload="metadata"
                 onPlay={() => setPlaying(true)}
-                onPause={() => setPlaying(false)}
-                onEnded={() => setPlaying(false)}
+                onPlaying={() => setBuffering(false)}
+                onWaiting={() => setBuffering(true)}
+                onCanPlay={() => setBuffering(false)}
+                onPause={() => {
+                    setPlaying(false);
+                    setBuffering(false);
+                }}
+                onEnded={() => {
+                    setPlaying(false);
+                    setBuffering(false);
+                }}
                 onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
                 onLoadedMetadata={(event) => {
                     const next = event.currentTarget.duration;
@@ -336,6 +436,7 @@ export function InlineAudioPreview({ asset, onClose }: { asset: Asset; onClose: 
                 onError={() => {
                     setFailed(true);
                     setPlaying(false);
+                    setBuffering(false);
                 }}
             >
                 <track kind="captions" />
@@ -452,7 +553,9 @@ export function InlineAudioPreview({ asset, onClose }: { asset: Asset; onClose: 
                                     'border-border/80 bg-surface text-foreground hover:bg-surface',
                             )}
                         >
-                            {playing ? (
+                            {buffering ? (
+                                <Spinner className="size-4" aria-hidden="true" />
+                            ) : playing ? (
                                 <Pause className="size-4 fill-current" aria-hidden="true" />
                             ) : (
                                 <Play className="size-4 fill-current" aria-hidden="true" />

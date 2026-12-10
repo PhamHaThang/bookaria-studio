@@ -108,6 +108,9 @@ export function AssetFilePreview({
             )}
             {asset.type === 'IMAGE' ? (
                 <img
+                    ref={(img) => {
+                        if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+                    }}
                     key={attempt}
                     src={asset.url}
                     alt="Xem trước hình ảnh"
