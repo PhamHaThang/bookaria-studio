@@ -25,6 +25,7 @@ import {
     SidebarSeparator,
     useSidebar,
 } from '@/shared/ui/primitives/sidebar';
+import { Spinner } from '@/shared/ui/primitives/spinner';
 import { objectLabels } from '../model/objects';
 import { useSceneSidebarHover } from './SceneWorkbench';
 
@@ -75,6 +76,7 @@ export function SceneEditorSidebar({
     activeObjectType,
     activePanel,
     disabled,
+    scoring = false,
     pageUnavailable = false,
     objectLimitReached,
     helpOpen,
@@ -91,6 +93,7 @@ export function SceneEditorSidebar({
     activeObjectType?: SceneObjectType;
     activePanel: 'properties' | 'interactions' | 'settings' | 'preview';
     disabled: boolean;
+    scoring?: boolean;
     pageUnavailable?: boolean;
     objectLimitReached: boolean;
     helpOpen: boolean;
@@ -179,13 +182,23 @@ export function SceneEditorSidebar({
                                     type="button"
                                     data-tour="sidebar-ar-settings"
                                     className={itemClass}
-                                    aria-label="Thiết lập AR Marker"
+                                    aria-label={
+                                        scoring
+                                            ? 'Thiết lập AR Marker — Đang đánh giá ảnh'
+                                            : 'Thiết lập AR Marker'
+                                    }
                                     disabled={pageUnavailable}
                                     aria-haspopup="dialog"
                                     onClick={onRecognition}
                                 >
-                                    <QrCode strokeWidth={iconStrokeWidth} aria-hidden="true" />
-                                    <span className={labelClass}>AR Marker</span>
+                                    {scoring ? (
+                                        <Spinner className="size-4.5 shrink-0" aria-hidden="true" />
+                                    ) : (
+                                        <QrCode strokeWidth={iconStrokeWidth} aria-hidden="true" />
+                                    )}
+                                    <span className={labelClass}>
+                                        {scoring ? 'Đang đánh giá…' : 'AR Marker'}
+                                    </span>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
                         </SidebarMenu>

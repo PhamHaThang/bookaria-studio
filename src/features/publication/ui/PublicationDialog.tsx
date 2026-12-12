@@ -110,8 +110,8 @@ export function PublicationDialog({
     const [pdf, setPdf] = useState<{ url: string; kind: string; versionNo: number | null } | null>(
         null,
     );
-    const latest = useRef({ prepare, job, book });
-    latest.current = { prepare, job, book };
+    const latest = useRef({ prepare, job, book, open, onShare });
+    latest.current = { prepare, job, book, open, onShare };
     const requestLock = useRef(false);
     const mounted = useRef(true);
     useEffect(() => {
@@ -201,8 +201,25 @@ export function PublicationDialog({
             setPdf(job.outcome);
             setShareTab('print');
             setRetry((n) => n + 1);
+            const label = job.outcome.kind === 'MARKER_SHEET' ? 'Tờ marker' : 'Sách PDF';
+            const ver = job.outcome.versionNo ? ` (Phiên bản ${job.outcome.versionNo})` : '';
+            toast.success(`Đã tạo xong ${label}${ver}.`, {
+                action: !latest.current.open
+                    ? {
+                          label: 'Mở Sách in',
+                          onClick: () => {
+                              setShareTab('print');
+                              latest.current.onShare();
+                          },
+                      }
+                    : undefined,
+            });
         }
     }, [job.outcome]);
+    useEffect(() => {
+        if (!job.error || latest.current.open) return;
+        toast.error(job.error);
+    }, [job.error]);
     async function publish() {
         if (
             requestLock.current ||

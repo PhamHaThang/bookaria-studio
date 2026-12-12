@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import { LoadingScreen } from '@/shared/ui/LoadingScreen';
 import { Spinner } from '@/shared/ui/primitives/spinner';
 import { assetsApi } from '../features/assets';
@@ -49,8 +50,11 @@ function PageEditor({
         next.delete('marker');
         setSearchParams(next, { replace: true });
     }, [searchParams, setSearchParams]);
-    const [jobId, setJobId] = useState<string | null>(null);
+    const [jobId, setJobId] = useState<string | null>(() => page.scoringJobId ?? null);
     const checkpoint = useRef<MindCheckpoint | null>(null);
+    useEffect(() => {
+        if (page.scoringJobId) setJobId(page.scoringJobId);
+    }, [page.scoringJobId]);
     useEffect(() => {
         const next = bookDraftState.jobs.find((job) => job.pageId === page.id);
         if (next) setJobId(next.jobId);
@@ -61,11 +65,13 @@ function PageEditor({
         enabled: Boolean(jobId),
         retry: false,
         refetchInterval: (query) =>
-            query.state.error || ['SUCCEEDED', 'FAILED'].includes(query.state.data?.status || '')
+            query.state.error ||
+            ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(query.state.data?.status || '')
                 ? false
                 : 1500,
     });
-    const scoring = Boolean(jobId) && !['SUCCEEDED', 'FAILED'].includes(job.data?.status || '');
+    const scoring =
+        Boolean(jobId) && !['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(job.data?.status || '');
     const [createdNotice] = useState(location.state?.created ? 'Đã thêm trang sách.' : null);
     const [createdWarning] = useState<string | null>(() =>
         location.state?.created &&
@@ -90,7 +96,7 @@ function PageEditor({
         if (
             !jobId ||
             !job.data ||
-            !['SUCCEEDED', 'FAILED'].includes(job.data.status) ||
+            !['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(job.data.status) ||
             refreshedJob.current === jobId
         )
             return;
@@ -98,7 +104,12 @@ function PageEditor({
         void store.readLatest(false);
         void cache.invalidateQueries({ queryKey: pageKeys.all });
         void cache.invalidateQueries({ queryKey: bookKeys.all });
-    }, [jobId, job.data, cache, store]);
+        if (job.data.status === 'SUCCEEDED') {
+            toast.success('Đã hoàn tất đánh giá ảnh trang.');
+        } else if (job.data.status === 'FAILED' && !markerOpen) {
+            toast.error(job.data.error?.message || 'Đánh giá ảnh chưa thành công.');
+        }
+    }, [jobId, job.data, markerOpen, cache, store]);
     async function refresh() {
         if (auth.store.getState().user?.id !== user?.id) return;
         await store.readLatest(false);
@@ -170,11 +181,30 @@ function PageEditor({
                 page={page}
                 book={book}
                 disabled={markerBusy || scoring || Boolean(switchingToPageId)}
+                scoring={scoring}
                 loadingPageId={switchingToPageId}
                 onBusyChange={setSceneBusy}
                 onRecognition={() => setMarkerOpen(true)}
                 onReplacePageImage={replaceBackground}
             />
+            {scoring && !markerOpen && (
+                <button
+                    type="button"
+                    onClick={() => setMarkerOpen(true)}
+                    className="fixed bottom-14 left-1/2 z-20 flex -translate-x-1/2 cursor-pointer items-center gap-2.5 rounded-full border border-border bg-surface/95 px-4 py-2 text-foreground text-xs shadow-sm backdrop-blur-sm transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                    <Spinner
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                    />
+                    <span className="font-medium tabular-nums">
+                        {job.data?.status === 'QUEUED'
+                            ? 'Đang chờ đánh giá ảnh…'
+                            : `Đang đánh giá ảnh… ${job.data?.progress ?? 0}%`}
+                    </span>
+                    <span className="text-muted-foreground">Xem chi tiết</span>
+                </button>
+            )}
             {switchingToPageId && (
                 <div
                     role="status"

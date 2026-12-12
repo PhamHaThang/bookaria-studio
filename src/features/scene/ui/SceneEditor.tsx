@@ -132,6 +132,7 @@ function SceneEditorContent({
     page,
     book,
     disabled,
+    scoring = false,
     loadingPageId,
     onBusyChange,
     onRecognition,
@@ -140,6 +141,7 @@ function SceneEditorContent({
     page: Page;
     book: BookDetail;
     disabled: boolean;
+    scoring?: boolean;
     loadingPageId?: string;
     onBusyChange: (busy: boolean) => void;
     onRecognition: () => void;
@@ -985,6 +987,7 @@ function SceneEditorContent({
                         activeObjectType={picker?.type || (textDialog ? 'text' : undefined)}
                         activePanel={panel}
                         disabled={Boolean(blocked)}
+                        scoring={scoring}
                         objectLimitReached={
                             editor.draft.objects.length >= SCENE_LIMITS.hardMaxObjects
                         }
@@ -1600,7 +1603,10 @@ function SceneEditorContent({
                 book={book}
                 open={publishOpen}
                 mode={publicationMode}
-                onShare={() => setPublicationMode('share')}
+                onShare={() => {
+                    setPublicationMode('share');
+                    setPublishOpen(true);
+                }}
                 onClose={() => setPublishOpen(false)}
                 prepare={async () => {
                     const current = commands.current.editor;

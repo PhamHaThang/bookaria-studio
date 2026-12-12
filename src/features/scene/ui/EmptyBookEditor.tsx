@@ -449,22 +449,21 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                 />
             )}
             <EditorGuideBeacon target={guideBeacon} onDismiss={() => setGuideBeacon(null)} />
-            {sharing && (
-                <PublicationDialog
-                    book={book}
-                    open
-                    mode="share"
-                    prepare={() => store.save()}
-                    onShare={() => undefined}
-                    onClose={() => setSharing(false)}
-                    onEditInfo={() => {
-                        setSharing(false);
-                        setInfo(true);
-                    }}
-                    onBusyChange={setShareBusy}
-                    onTaskChange={() => undefined}
-                />
-            )}
+            <PublicationDialog
+                key={book.id}
+                book={book}
+                open={sharing}
+                mode="share"
+                prepare={() => store.save()}
+                onShare={() => setSharing(true)}
+                onClose={() => setSharing(false)}
+                onEditInfo={() => {
+                    setSharing(false);
+                    setInfo(true);
+                }}
+                onBusyChange={setShareBusy}
+                onTaskChange={() => undefined}
+            />
             {info && (
                 <BookInfoDialog
                     bookId={book.id}

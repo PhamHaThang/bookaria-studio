@@ -250,20 +250,34 @@ function Layout({
             persistLocal.current = true;
             return;
         }
-        writeStoredPrintLayout(bookId, {
-            kind,
-            blankCoverBack,
-            cropMarks,
-            coverQr: placements.cover ?? null,
-            updatedAt: Date.now(),
-        });
+        const timer = window.setTimeout(() => {
+            writeStoredPrintLayout(bookId, {
+                kind,
+                blankCoverBack,
+                cropMarks,
+                coverQr: placements.cover ?? null,
+                updatedAt: Date.now(),
+            });
+        }, 200);
+        return () => window.clearTimeout(timer);
     }, [bookId, draftRef, data.versionId, kind, index, placements, blankCoverBack, cropMarks]);
     const [setupPageId, setSetupPageId] = useState(data.pages[0]?.pageId ?? '');
     const [error, setError] = useState<string | null>(null);
     const [downloading, setDownloading] = useState(false);
     const [failedImages, setFailedImages] = useState<string[]>([]);
     const svg = useRef<SVGSVGElement>(null);
-    const drag = useRef<{ id: number; x: number; y: number; placement: Placement } | null>(null);
+    const drag = useRef<
+        | { mode: 'move'; id: number; x: number; y: number; placement: Placement }
+        | {
+              mode: 'resize';
+              corner: 'nw' | 'ne' | 'sw' | 'se';
+              id: number;
+              x: number;
+              y: number;
+              placement: Placement;
+          }
+        | null
+    >(null);
     const sticker = kind === 'MARKER_SHEET';
     const pages = data.pages;
     const stickerPages = data.pages.flatMap((p, i) =>
@@ -334,13 +348,35 @@ function Layout({
         const matrix = svg.current?.getScreenCTM();
         return matrix ? new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse()) : null;
     }
-    function start(e: React.PointerEvent<SVGRectElement>) {
+    function start(e: React.PointerEvent<SVGElement>) {
         if (disabled || !qr || e.button !== 0) return;
         const point = pointer(e);
         if (!point) return;
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { id: e.pointerId, x: point.x, y: point.y, placement: { ...qr } };
+        drag.current = {
+            mode: 'move',
+            id: e.pointerId,
+            x: point.x,
+            y: point.y,
+            placement: { ...qr },
+        };
+    }
+    function startResize(e: React.PointerEvent<SVGElement>, corner: 'nw' | 'ne' | 'sw' | 'se') {
+        if (disabled || !qr || e.button !== 0) return;
+        const point = pointer(e);
+        if (!point) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = {
+            mode: 'resize',
+            corner,
+            id: e.pointerId,
+            x: point.x,
+            y: point.y,
+            placement: { ...qr },
+        };
     }
     const maxQrX = (sizeMm: number) =>
         Math.max(12, Math.floor((data.widthMm - sizeMm - 12) * 10) / 10);
@@ -353,15 +389,50 @@ function Layout({
             yMm: Math.max(12, Math.min(maxQrY(q.sizeMm), Math.round(rawY * 10) / 10)),
         };
     }
-    function move(e: React.PointerEvent<SVGRectElement>) {
+    function resizeQrFromCorner(
+        q: Placement,
+        corner: 'nw' | 'ne' | 'sw' | 'se',
+        deltaMm: number,
+    ): Placement {
+        const left = q.xMm;
+        const right = q.xMm + q.sizeMm;
+        const bottom = q.yMm;
+        const top = q.yMm + q.sizeMm;
+        const maxSize =
+            corner === 'nw'
+                ? Math.min(60, right - 12, data.heightMm - 12 - bottom)
+                : corner === 'ne'
+                  ? Math.min(60, data.widthMm - 12 - left, data.heightMm - 12 - bottom)
+                  : corner === 'sw'
+                    ? Math.min(60, right - 12, top - 12)
+                    : Math.min(60, data.widthMm - 12 - left, top - 12);
+        const safeMax = Math.max(30, Math.floor(maxSize * 10) / 10);
+        const nextSize = Math.max(
+            30,
+            Math.min(safeMax, Math.round((q.sizeMm + deltaMm) * 10) / 10),
+        );
+        const rawX = corner === 'nw' || corner === 'sw' ? right - nextSize : left;
+        const rawY = corner === 'sw' || corner === 'se' ? top - nextSize : bottom;
+        return clampQrPosition({ ...q, sizeMm: nextSize }, rawX, rawY);
+    }
+    function move(e: React.PointerEvent<SVGElement>) {
         const from = drag.current;
         if (!from || from.id !== e.pointerId) return;
         const point = pointer(e);
         if (!point) return;
         const q = from.placement;
-        changeQr(clampQrPosition(q, q.xMm + point.x - from.x, q.yMm - (point.y - from.y)));
+        const dx = point.x - from.x;
+        const dy = point.y - from.y;
+        if (from.mode === 'move') {
+            changeQr(clampQrPosition(q, q.xMm + dx, q.yMm - dy));
+            return;
+        }
+        const signX = from.corner === 'nw' || from.corner === 'sw' ? -1 : 1;
+        const signY = from.corner === 'nw' || from.corner === 'ne' ? -1 : 1;
+        const delta = (signX * dx + signY * dy) / 2;
+        changeQr(resizeQrFromCorner(q, from.corner, delta));
     }
-    function end(e: React.PointerEvent<SVGRectElement>) {
+    function end(e: React.PointerEvent<SVGElement>) {
         if (drag.current?.id === e.pointerId) drag.current = null;
     }
     function failImage(url: string) {
@@ -1035,6 +1106,105 @@ function Layout({
                                             }
                                         }}
                                     />
+                                    {!disabled &&
+                                        (
+                                            [
+                                                {
+                                                    corner: 'nw',
+                                                    cx: qr.xMm,
+                                                    cy: height - qr.yMm - qr.sizeMm,
+                                                    cursor: 'cursor-nwse-resize',
+                                                    label: 'Đổi kích thước QR từ góc trên trái',
+                                                },
+                                                {
+                                                    corner: 'ne',
+                                                    cx: qr.xMm + qr.sizeMm,
+                                                    cy: height - qr.yMm - qr.sizeMm,
+                                                    cursor: 'cursor-nesw-resize',
+                                                    label: 'Đổi kích thước QR từ góc trên phải',
+                                                },
+                                                {
+                                                    corner: 'sw',
+                                                    cx: qr.xMm,
+                                                    cy: height - qr.yMm,
+                                                    cursor: 'cursor-nesw-resize',
+                                                    label: 'Đổi kích thước QR từ góc dưới trái',
+                                                },
+                                                {
+                                                    corner: 'se',
+                                                    cx: qr.xMm + qr.sizeMm,
+                                                    cy: height - qr.yMm,
+                                                    cursor: 'cursor-nwse-resize',
+                                                    label: 'Đổi kích thước QR từ góc dưới phải',
+                                                },
+                                            ] as const
+                                        ).map(({ corner, cx, cy, cursor, label }) => {
+                                            const handle = Math.max(3.6, width * 0.02);
+                                            const hit = handle * 2.4;
+                                            return (
+                                                /* biome-ignore lint/a11y/useSemanticElements: SVG corner resize handles must stay in page mm coordinates with pointer capture and keyboard resize. */
+                                                <g
+                                                    key={corner}
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    aria-label={label}
+                                                    aria-describedby="print-qr-help"
+                                                    className={`${cursor} touch-none outline-none focus-visible:[&>.qr-handle]:stroke-[1.6] focus-visible:[&>.qr-handle]:stroke-[var(--focus-color)]`}
+                                                    onPointerDown={(e) => startResize(e, corner)}
+                                                    onPointerMove={move}
+                                                    onPointerUp={end}
+                                                    onPointerCancel={end}
+                                                    onLostPointerCapture={end}
+                                                    onKeyDown={(e) => {
+                                                        if (
+                                                            [
+                                                                'ArrowLeft',
+                                                                'ArrowRight',
+                                                                'ArrowUp',
+                                                                'ArrowDown',
+                                                            ].includes(e.key)
+                                                        ) {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            const step = e.shiftKey ? 5 : 1;
+                                                            const delta =
+                                                                e.key === 'ArrowRight' ||
+                                                                e.key === 'ArrowDown'
+                                                                    ? step
+                                                                    : -step;
+                                                            changeQr(
+                                                                resizeQrFromCorner(
+                                                                    qr,
+                                                                    corner,
+                                                                    delta,
+                                                                ),
+                                                            );
+                                                        }
+                                                    }}
+                                                >
+                                                    <rect
+                                                        x={cx - hit / 2}
+                                                        y={cy - hit / 2}
+                                                        width={hit}
+                                                        height={hit}
+                                                        fill="transparent"
+                                                    />
+                                                    <rect
+                                                        className="qr-handle"
+                                                        x={cx - handle / 2}
+                                                        y={cy - handle / 2}
+                                                        width={handle}
+                                                        height={handle}
+                                                        rx={0.8}
+                                                        fill="white"
+                                                        stroke={
+                                                            currentIssue ? '#a42b22' : '#252525'
+                                                        }
+                                                        strokeWidth={0.75}
+                                                    />
+                                                </g>
+                                            );
+                                        })}
                                 </g>
                             )}
                     </svg>
@@ -1293,7 +1463,8 @@ function Layout({
                             </Button>
                         </div>
                         <p id="print-qr-help" className="text-muted-foreground text-xs">
-                            Kéo QR hoặc dùng phím mũi tên. Số đo từ mép trái và mép dưới trang.
+                            Kéo QR để di chuyển, kéo 4 góc để đổi cỡ (30–60 mm), hoặc dùng phím mũi
+                            tên. Số đo từ mép trái và mép dưới trang.
                         </p>
                         <FieldGroup className="grid grid-cols-3 gap-2">
                             {(['xMm', 'yMm', 'sizeMm'] as const).map((field, i) => (

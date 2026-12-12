@@ -130,6 +130,11 @@ export function ArMarkerDialog({
             controller.current?.abort();
         };
     }, []);
+    useEffect(() => {
+        if (!scoring && job?.status === 'SUCCEEDED' && page.markerReport?.analysis) {
+            setNotice(null);
+        }
+    }, [scoring, job?.status, page.markerReport?.analysis]);
     const currentSession = () => alive.current && auth.store.getState().user?.id === user?.id;
     async function run(action: (signal: AbortSignal, currentPage: Page) => Promise<boolean>) {
         if (guard.current || disabled || scoring) return;
@@ -526,7 +531,42 @@ export function ArMarkerDialog({
                                             aria-label="Đánh giá ảnh nhận diện"
                                             className="m-0 flex min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain border-0 p-0 pr-1"
                                         >
-                                            {page.markerMode === 'CUSTOM_MARKER' && (
+                                            {scoring || (busy && mode === 'CUSTOM_MARKER') ? (
+                                                <div
+                                                    role="status"
+                                                    aria-live="polite"
+                                                    className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
+                                                >
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="flex items-center gap-2 font-medium text-foreground text-sm">
+                                                            <Spinner
+                                                                className="size-4 shrink-0"
+                                                                aria-hidden="true"
+                                                            />
+                                                            {busy
+                                                                ? stage || 'Đang chuẩn bị ảnh…'
+                                                                : job?.status === 'QUEUED'
+                                                                  ? 'Đang xếp hàng đánh giá…'
+                                                                  : 'Đang đánh giá ảnh…'}
+                                                        </span>
+                                                        <span className="text-muted-foreground text-xs tabular-nums">
+                                                            {busy ? progress : (job?.progress ?? 0)}
+                                                            %
+                                                        </span>
+                                                    </div>
+                                                    <Progress
+                                                        value={
+                                                            busy ? progress : (job?.progress ?? 0)
+                                                        }
+                                                        className="h-1.5"
+                                                    />
+                                                    <p className="m-0 text-muted-foreground text-xs leading-relaxed">
+                                                        Hệ thống đang phân tích điểm đặc trưng, độ
+                                                        phủ và bản đồ vùng nhận diện. Bạn có thể
+                                                        đóng cửa sổ trong lúc chờ.
+                                                    </p>
+                                                </div>
+                                            ) : page.markerMode === 'CUSTOM_MARKER' ? (
                                                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 [&>dl]:col-span-2 [&>p]:col-span-2">
                                                     {page.markerReport &&
                                                         !page.markerReport.source && (
@@ -623,6 +663,15 @@ export function ArMarkerDialog({
                                                         Đánh giá lại
                                                     </Button>
                                                 </div>
+                                            ) : (
+                                                <div className="rounded-lg border border-border bg-muted/40 p-4 text-muted-foreground text-xs leading-relaxed">
+                                                    Nhấn{' '}
+                                                    <strong className="font-medium text-foreground">
+                                                        Áp dụng
+                                                    </strong>{' '}
+                                                    để biên dịch ảnh trang thành marker AR và tự
+                                                    động đánh giá chất lượng nhận diện.
+                                                </div>
                                             )}
                                         </section>
                                     </div>
@@ -641,7 +690,7 @@ export function ArMarkerDialog({
                                         </p>
                                     </div>
                                     <Alert tone="info" className="mb-0">
-                                        Các đối tượng trong scene vẫn được giữ lại. Trang này sẽ
+                                        Các đối tượng trong trang vẫn được giữ lại. Trang này sẽ
                                         không được nhận diện khi quét sách.
                                     </Alert>
                                 </TabsContent>
@@ -683,11 +732,13 @@ export function ArMarkerDialog({
                                             : undefined
                                     }
                                 />
-                                {!busy && scoring && (
+                                {!busy && scoring && mode !== 'CUSTOM_MARKER' && (
                                     <div className="flex max-w-96 flex-col gap-2">
                                         <span className="flex items-center gap-2 text-muted-foreground text-xs">
                                             <Spinner className="size-4 shrink-0" />
-                                            Đang đánh giá ảnh… {job?.progress ?? 0}%
+                                            {job?.status === 'QUEUED'
+                                                ? 'Đang chờ đánh giá ảnh…'
+                                                : `Đang đánh giá ảnh… ${job?.progress ?? 0}%`}
                                         </span>
                                         <Progress value={job?.progress ?? 0} className="h-1.5" />
                                     </div>
@@ -695,7 +746,8 @@ export function ArMarkerDialog({
                                 {mode === 'CUSTOM_MARKER' &&
                                     !busy &&
                                     !scoring &&
-                                    job?.status === 'SUCCEEDED' && (
+                                    job?.status === 'SUCCEEDED' &&
+                                    !page.markerReport?.analysis && (
                                         <Button
                                             type="button"
                                             variant="link"
