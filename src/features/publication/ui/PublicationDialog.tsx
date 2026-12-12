@@ -88,6 +88,7 @@ export function PublicationDialog({
     const refresh = () => {
         void cache.invalidateQueries({ queryKey: bookKeys.all });
         void cache.invalidateQueries({ queryKey: ['publication', userId, book.id] });
+        void cache.invalidateQueries({ queryKey: ['print-layout', book.id] });
     };
     const job = usePublicationJob(userId, book.id, refresh);
     const [phase, setPhase] = useState<'saving' | 'checking' | 'ready' | 'error'>('saving');
@@ -875,10 +876,14 @@ export function PublicationDialog({
                                             <PrintLayoutEditor
                                                 draftRef={printDraft}
                                                 bookId={book.id}
+                                                bookSlug={book.slug || undefined}
                                                 qrUrl={share.data?.qrPngUrl}
                                                 disabled={busy}
                                                 pdf={pdf}
                                                 onClose={onClose}
+                                                onDownload={(url, filename) =>
+                                                    download(url, filename)
+                                                }
                                                 onExport={(body, versionNo) =>
                                                     void job.start('EXPORT_PDF', versionNo, () =>
                                                         api.print(book.id, body),

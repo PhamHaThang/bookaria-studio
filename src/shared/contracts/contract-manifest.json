@@ -12,7 +12,7 @@
     "api/narration.schema.ts": "a3d36d26fcf8c33a5b39e31877ad273c815c93324491850375a76fd00a7cffc3",
     "api/pages.schema.ts": "56849a3a39b9dbe3d41b0bb18dabfa8e15aa101e38f3d141d4c3ea1a685c78d0",
     "api/public.schema.ts": "4d7207957fd04f010a70c1d4f38fec2e87d38a78ec87c9127766ac6ed86f33fd",
-    "api/publish.schema.ts": "3b220411b623d845da3ceabd494fae609f4fce0b4a7e534b0c70a33a8b9f91e5",
+    "api/publish.schema.ts": "f4006758fdc24ed03e6733374d2d458693dfd067c718237dddd1597582da0b3f",
     "asset.schema.ts": "5fc6c90acfc06d63563da516bd1eb4ab82ef96984df944e313682bc51746fccd",
     "common.schema.ts": "cc09b2cdee4bbf5e8c337e24a0f00f2c40d819dfe5da6c7da9816c9d40c834d8",
     "dto.schema.ts": "b8f6065bf0f84776620b54992f6a17688503aa7b14f121b6907da373c8d46330",
@@ -20,7 +20,7 @@
     "error.schema.ts": "702c4fcd301e6fccb82aa5060c60acef169a94668d7e2fdee2285825d9e359a4",
     "manifest.schema.ts": "4110bf4f041c72310bbb40bf29c1402c173062640a5d944dfbc997a63c529611",
     "marker-analysis.schema.ts": "8e2bdcdd3753349c5b386fee0b2d2bb676a7f4e707e9ad809aa5d8fa46b6a685",
-    "marker.schema.ts": "c029bfd3c9311657c118d052c7ab9a84a4bcc46dedf2e556e860b4de3fed88fd",
+    "marker.schema.ts": "4670aaaa514965b241c153e7ed76ed327f7c37f0006c654927bcf62cd9e6d138",
     "routes.schema.ts": "f0b18d9260b65c7bb96caa49d575c0080dee03c8518ed4c6070557bf22e3d718",
     "scene.schema.ts": "c30e4f77f6e4bd849514217977a798dbf8ae6f472bab23941ffdaed76a99b648"
   }

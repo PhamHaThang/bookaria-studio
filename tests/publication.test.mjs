@@ -29,7 +29,13 @@ test('publication requests validate backend bodies before HTTP; publish and prin
         { visibility: 'UNLISTED', acceptWarnings: false },
     ]);
     await api.print(bookId, { kind: 'MARKER_SHEET', bleedMm: 0 });
-    assert.deepEqual(calls[1][1], { kind: 'MARKER_SHEET', qrMode: 'COVER_ONLY', bleedMm: 0 });
+    assert.deepEqual(calls[1][1], {
+        kind: 'MARKER_SHEET',
+        qrMode: 'COVER_ONLY',
+        bleedMm: 0,
+        blankCoverBack: false,
+        cropMarks: false,
+    });
     const wrong = createPublicationApi({
         post: async () => ({ status: 200, data: { data: { jobId } } }),
     });
