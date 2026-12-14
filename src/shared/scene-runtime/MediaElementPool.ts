@@ -1,6 +1,24 @@
 // A real, silent PCM track: unmuted play() can grant this element later audible playback.
-const silence =
-    'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+const silenceBase64 =
+    'UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+let silenceUrl: string | null = null;
+
+function getSilenceUrl(): string {
+    if (silenceUrl) return silenceUrl;
+    if (
+        typeof URL !== 'undefined' &&
+        typeof URL.createObjectURL === 'function' &&
+        typeof atob === 'function'
+    ) {
+        const binary = atob(silenceBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        silenceUrl = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+        return silenceUrl;
+    }
+    silenceUrl = `data:audio/wav;base64,${silenceBase64}`;
+    return silenceUrl;
+}
 
 type Entry = {
     kind: 'audio' | 'video';
@@ -49,7 +67,7 @@ export class MediaElementPool {
             if (kind === 'video' && 'playsInline' in element) {
                 (element as HTMLVideoElement).playsInline = true;
             }
-            element.src = silence;
+            element.src = getSilenceUrl();
             element.muted = false;
             element.volume = 1;
             const finish = (permitted: boolean) => {
