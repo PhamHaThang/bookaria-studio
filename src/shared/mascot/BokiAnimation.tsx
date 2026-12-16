@@ -1,4 +1,4 @@
-import { readCharacter } from '@bible-strong/avatar-core';
+import type { AvatarCharacter } from '@bible-strong/avatar-core';
 import { Avatar } from '@bible-strong/avatar-react';
 import { useEffect, useRef } from 'react';
 import { characters, library } from './data';
@@ -6,10 +6,11 @@ import { launcherLibrary } from './launcher-library';
 import type { MascotState } from './motion';
 import { pointerLook } from './pointer-look';
 
-const parsed = { light: readCharacter(characters.light), dark: readCharacter(characters.dark) };
-for (const value of Object.values(parsed)) {
-    if (!value.ok) throw new Error('Invalid Bookaria mascot character');
-}
+// `tests/mascot.test.mjs` validates `characters` against `readCharacter`; skip Ajv's runtime Function() eval under CSP.
+const resolvedCharacters: Record<'light' | 'dark', AvatarCharacter> = {
+    light: structuredClone(characters.light) as unknown as AvatarCharacter,
+    dark: structuredClone(characters.dark) as unknown as AvatarCharacter,
+};
 
 const GAZE_RECENTER_STATES = new Set<MascotState>(['pressed', 'success', 'error', 'disabled']);
 
@@ -100,12 +101,11 @@ export default function BokiAnimation({
             document.documentElement.removeEventListener('pointerleave', reset);
         };
     }, [gazeEnabled]);
-    const character = parsed[theme];
-    if (!character.ok) return null;
+    const character = resolvedCharacters[theme];
     return (
         <span ref={host} className="inline-flex size-full">
             <Avatar
-                character={character.value}
+                character={character}
                 library={followPointer ? launcherLibrary : library}
                 state={`boki-${state}`}
                 size={size}

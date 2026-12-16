@@ -185,7 +185,7 @@ export function aiPlanState(
     variables: WorkflowVariable[],
     edit: AppliedAiPlan,
     currentPage?: { settings?: PageSettings; title?: string | null },
-) {
+): 'applied' | 'undone' | 'changed' {
     const states = [
         ...edit.rules.map(({ before, after }) => [
             scene.interactions.find(({ id }) => id === after.id),

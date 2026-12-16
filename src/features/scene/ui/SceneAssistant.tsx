@@ -32,11 +32,13 @@ import {
 import {
     type ComponentProps,
     Fragment,
+    memo,
     type Ref,
     useCallback,
     useDeferredValue,
     useEffect,
     useId,
+    useImperativeHandle,
     useLayoutEffect,
     useMemo,
     useRef,
@@ -140,6 +142,7 @@ import {
     type ChatReference,
     type ChatSession,
     editChatInput,
+    flushChat,
     readChat,
     replaceChatInput,
     saveChat,
@@ -269,7 +272,7 @@ function ChoiceAssetCards({
     );
 }
 
-function ReferenceHighlights({
+const ReferenceHighlights = memo(function ReferenceHighlights({
     input,
     references,
     mirrorRef,
@@ -278,6 +281,7 @@ function ReferenceHighlights({
     references: ChatReference[];
     mirrorRef: Ref<HTMLDivElement>;
 }) {
+    if (!references.length) return null;
     let position = 0;
     return (
         <div
@@ -303,7 +307,7 @@ function ReferenceHighlights({
             {'\u200b'}
         </div>
     );
-}
+});
 
 function resultPlan(result?: InteractionAiResult): InteractionAiPlan | undefined {
     if (result?.status === 'edit_plan') return result.plan;
@@ -967,6 +971,1441 @@ function FollowLatestMessage({ messageId }: { messageId: string | undefined }) {
     return null;
 }
 
+type ComposerDraft = { input: string; references: ChatReference[] };
+type ComposerChoice = {
+    key: string;
+    label: string;
+    mention: string;
+    id: string;
+    kind: 'object' | 'audio' | 'asset';
+    description: string;
+    icon: typeof Box;
+    thumbnail: string | null | undefined;
+    url: string | undefined;
+};
+type AssistantComposerHandle = {
+    focus: () => void;
+    syncDraft: (draft: ComposerDraft) => void;
+    applyDraft: (
+        draft: ComposerDraft,
+        options?: { focus?: boolean; openLibraryPicker?: boolean },
+    ) => void;
+    insertAssetReference: (asset: Asset) => void;
+};
+
+const AssistantTranscript = memo(function AssistantTranscript({
+    chatMessages,
+    showWelcome,
+    emptyTitle,
+    emptyDescription,
+    suggestions,
+    pending,
+    disabled,
+    pausedActivity,
+    activityRef,
+    freshReply,
+    scene,
+    variables,
+    libraryAssets,
+    assets,
+    page,
+    widthMm,
+    pageState,
+    proposalMessageId,
+    plan,
+    editingProposal,
+    hasObjectEdits,
+    hasPageEdits,
+    objectCount,
+    ruleCount,
+    appliedMessage,
+    appliedEdit,
+    beforeRules,
+    stale,
+    sameScope,
+    applicationState,
+    canUseProposal,
+    legacyTarget,
+    lastMessageId,
+    onSelectSuggestion,
+    onAcceptProposal,
+    onPreviewAsset,
+    onSendChoice,
+    onOpenSketchfab,
+}: {
+    chatMessages: ChatMessage[];
+    showWelcome: boolean;
+    emptyTitle: string;
+    emptyDescription: string;
+    suggestions: { label: string; input: string; library?: boolean }[];
+    pending: boolean;
+    disabled: boolean;
+    pausedActivity: boolean;
+    activityRef: Ref<AssistantActivityHandle>;
+    freshReply: string | undefined;
+    scene: Scene;
+    variables: WorkflowVariable[];
+    libraryAssets: Map<string, Asset>;
+    assets: Record<string, AssetRef>;
+    page: Page;
+    widthMm: number;
+    pageState: { settings: PageSettings; title: string | null };
+    proposalMessageId: string | undefined;
+    plan: InteractionAiPlan | undefined;
+    editingProposal: boolean;
+    hasObjectEdits: boolean;
+    hasPageEdits: boolean;
+    objectCount: number;
+    ruleCount: number;
+    appliedMessage: boolean;
+    appliedEdit: ChatMessage['application'];
+    beforeRules: InteractionRule[] | undefined;
+    stale: boolean;
+    sameScope: boolean;
+    applicationState: ReturnType<typeof aiPlanState> | undefined;
+    canUseProposal: boolean;
+    legacyTarget: string | undefined;
+    lastMessageId: string | undefined;
+    onSelectSuggestion: (input: string, library?: boolean) => void;
+    onAcceptProposal: (test: boolean) => void;
+    onPreviewAsset: (asset: AiChoiceAsset) => void;
+    onSendChoice: (text: string, pickedAsset?: AiChoiceAsset) => void;
+    onOpenSketchfab: (query: string) => void;
+}) {
+    return (
+        <div className="min-h-0 flex-1">
+            <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+                <FollowLatestMessage
+                    messageId={messageSlotId(chatMessages, chatMessages.length - 1)}
+                />
+                <MessageScroller>
+                    <MessageScrollerViewport aria-label="Lịch sử trao đổi">
+                        <MessageScrollerContent aria-busy={pending} className="gap-5 px-3 py-4">
+                            {showWelcome && (
+                                <MessageScrollerItem messageId="welcome">
+                                    <Empty className="gap-5 px-0 pt-7 pb-2">
+                                        <EmptyHeader className="gap-2 px-2">
+                                            <EmptyTitle className="text-lg leading-tight">
+                                                <h3>{emptyTitle}</h3>
+                                            </EmptyTitle>
+                                            <EmptyDescription className="text-xs">
+                                                {emptyDescription}
+                                            </EmptyDescription>
+                                        </EmptyHeader>
+                                        <EmptyContent className="max-w-none items-stretch gap-2 text-left">
+                                            {suggestions.map(({ label, input, library }) => (
+                                                <Button
+                                                    key={label}
+                                                    variant="outline"
+                                                    className="h-auto min-h-10 justify-start whitespace-normal rounded-md text-left"
+                                                    disabled={disabled}
+                                                    onClick={() =>
+                                                        onSelectSuggestion(input, library)
+                                                    }
+                                                >
+                                                    <ChevronRight
+                                                        data-icon="inline-start"
+                                                        className="text-muted-foreground"
+                                                    />
+                                                    <span className="min-w-0 flex-1">{label}</span>
+                                                </Button>
+                                            ))}
+                                        </EmptyContent>
+                                    </Empty>
+                                </MessageScrollerItem>
+                            )}
+                            {chatMessages.map((message, index) => {
+                                const archived = resultPlan(message.result);
+                                const isUser = message.role === 'user';
+                                const isPending = message.id === 'pending';
+                                const isNotice = message.id === 'notice';
+                                const slotId = messageSlotId(chatMessages, index) ?? message.id;
+                                return (
+                                    <MessageScrollerItem
+                                        key={slotId}
+                                        messageId={slotId}
+                                        className={
+                                            isPending || message.id === freshReply
+                                                ? '[content-visibility:visible]'
+                                                : undefined
+                                        }
+                                    >
+                                        <AssistantTurn pending={isPending}>
+                                            {isPending ? (
+                                                <AssistantActivity
+                                                    ref={activityRef}
+                                                    paused={pausedActivity}
+                                                />
+                                            ) : (
+                                                <Message
+                                                    align={isUser ? 'end' : 'start'}
+                                                    className={
+                                                        message.id === freshReply
+                                                            ? 'fade-in slide-in-from-bottom-2 animate-in duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none'
+                                                            : undefined
+                                                    }
+                                                    data-assistant-reply={
+                                                        isUser || isNotice ? undefined : message.id
+                                                    }
+                                                    data-assistant-notice={isNotice || undefined}
+                                                >
+                                                    <MessageContent className="gap-2">
+                                                        {!isUser && (
+                                                            <MessageHeader className="gap-2 px-0">
+                                                                <span
+                                                                    aria-hidden="true"
+                                                                    className="grid size-6 shrink-0 place-items-center"
+                                                                >
+                                                                    <Boki state="idle" size={24} />
+                                                                </span>
+                                                                Trợ lý Boki
+                                                            </MessageHeader>
+                                                        )}
+                                                        {!archived && (
+                                                            <Bubble
+                                                                variant={
+                                                                    isUser ? 'secondary' : 'ghost'
+                                                                }
+                                                            >
+                                                                <BubbleContent
+                                                                    className="whitespace-pre-wrap"
+                                                                    role={
+                                                                        isNotice
+                                                                            ? 'alert'
+                                                                            : undefined
+                                                                    }
+                                                                >
+                                                                    {isUser && (
+                                                                        <span className="sr-only">
+                                                                            Bạn{' '}
+                                                                        </span>
+                                                                    )}
+                                                                    {message.content}
+                                                                </BubbleContent>
+                                                            </Bubble>
+                                                        )}
+                                                        {plan &&
+                                                            message.id === proposalMessageId && (
+                                                                <Card
+                                                                    size="sm"
+                                                                    role="region"
+                                                                    aria-label={
+                                                                        editingProposal
+                                                                            ? 'Đề xuất chỉnh sửa'
+                                                                            : 'Đề xuất tương tác'
+                                                                    }
+                                                                    className="data-[size=sm]:[--card-spacing:--spacing(4)]"
+                                                                >
+                                                                    <CardHeader>
+                                                                        <CardTitle className="flex items-center gap-2">
+                                                                            {editingProposal
+                                                                                ? 'Đề xuất chỉnh sửa'
+                                                                                : 'Đề xuất tương tác'}
+                                                                        </CardTitle>
+                                                                        <CardDescription>
+                                                                            {[
+                                                                                hasPageEdits &&
+                                                                                    'thiết lập trang',
+                                                                                objectCount > 0 &&
+                                                                                    `${objectCount} đối tượng`,
+                                                                                ruleCount > 0 &&
+                                                                                    `${ruleCount} luồng`,
+                                                                            ]
+                                                                                .filter(Boolean)
+                                                                                .join(' · ')}
+                                                                        </CardDescription>
+                                                                    </CardHeader>
+                                                                    <CardContent>
+                                                                        <details
+                                                                            open={!appliedMessage}
+                                                                        >
+                                                                            <summary
+                                                                                hidden={
+                                                                                    !appliedMessage
+                                                                                }
+                                                                                className="cursor-pointer text-muted-foreground text-xs"
+                                                                            >
+                                                                                Xem chi tiết thay
+                                                                                đổi
+                                                                            </summary>
+                                                                            <PlanDetails
+                                                                                plan={plan}
+                                                                                scene={scene}
+                                                                                variables={
+                                                                                    variables
+                                                                                }
+                                                                                libraryAssets={
+                                                                                    libraryAssets
+                                                                                }
+                                                                                assets={assets}
+                                                                                page={page}
+                                                                                widthMm={widthMm}
+                                                                                beforeObjects={
+                                                                                    appliedEdit
+                                                                                        ? [
+                                                                                              ...(appliedEdit.objects?.flatMap(
+                                                                                                  ({
+                                                                                                      before,
+                                                                                                  }) =>
+                                                                                                      before
+                                                                                                          ? [
+                                                                                                                before,
+                                                                                                            ]
+                                                                                                          : [],
+                                                                                              ) ??
+                                                                                                  []),
+                                                                                              ...(appliedEdit.removedObjects?.map(
+                                                                                                  ({
+                                                                                                      item,
+                                                                                                  }) =>
+                                                                                                      item,
+                                                                                              ) ??
+                                                                                                  []),
+                                                                                          ]
+                                                                                        : undefined
+                                                                                }
+                                                                                beforeRules={
+                                                                                    beforeRules
+                                                                                }
+                                                                            />
+                                                                        </details>
+                                                                        {stale &&
+                                                                            !appliedMessage && (
+                                                                                <Alert className="mt-3">
+                                                                                    <AlertDescription>
+                                                                                        {!sameScope
+                                                                                            ? 'Phạm vi đã thay đổi. Gửi yêu cầu tiếp để tạo đề xuất cho phạm vi mới.'
+                                                                                            : 'Trang hoặc tài nguyên đã thay đổi. Gửi yêu cầu tiếp để kiểm tra lại đề xuất.'}
+                                                                                    </AlertDescription>
+                                                                                </Alert>
+                                                                            )}
+                                                                    </CardContent>
+                                                                    <CardFooter className="flex flex-wrap gap-2 border-border border-t bg-muted/30 px-4 py-3">
+                                                                        {appliedMessage ? (
+                                                                            <div className="flex flex-col gap-1.5">
+                                                                                <Badge
+                                                                                    variant={
+                                                                                        applicationState ===
+                                                                                        'undone'
+                                                                                            ? 'neutral'
+                                                                                            : 'success'
+                                                                                    }
+                                                                                >
+                                                                                    {applicationState !==
+                                                                                        'undone' && (
+                                                                                        <Check />
+                                                                                    )}
+                                                                                    {applicationState ===
+                                                                                    'undone'
+                                                                                        ? 'Đã hoàn tác'
+                                                                                        : applicationState ===
+                                                                                            'changed'
+                                                                                          ? 'Đã áp dụng · Có chỉnh sửa tiếp'
+                                                                                          : 'Đã áp dụng vào bản nháp'}
+                                                                                </Badge>
+                                                                                <p className="m-0 text-muted-foreground text-xs">
+                                                                                    {applicationState ===
+                                                                                    'undone'
+                                                                                        ? 'Dùng Redo để làm lại hoặc nhắn yêu cầu mới.'
+                                                                                        : 'Dùng Undo trên thanh công cụ để lùi thay đổi gần nhất.'}
+                                                                                </p>
+                                                                            </div>
+                                                                        ) : (
+                                                                            <>
+                                                                                <Button
+                                                                                    variant="outline"
+                                                                                    size="sm"
+                                                                                    onClick={() =>
+                                                                                        onAcceptProposal(
+                                                                                            true,
+                                                                                        )
+                                                                                    }
+                                                                                    disabled={
+                                                                                        stale ||
+                                                                                        disabled ||
+                                                                                        pending ||
+                                                                                        !canUseProposal
+                                                                                    }
+                                                                                >
+                                                                                    <Play data-icon="inline-start" />
+                                                                                    {hasObjectEdits ||
+                                                                                    hasPageEdits
+                                                                                        ? 'Xem thử'
+                                                                                        : 'Chạy thử'}
+                                                                                </Button>
+                                                                                <Button
+                                                                                    size="sm"
+                                                                                    onClick={() =>
+                                                                                        onAcceptProposal(
+                                                                                            false,
+                                                                                        )
+                                                                                    }
+                                                                                    disabled={
+                                                                                        stale ||
+                                                                                        disabled ||
+                                                                                        pending ||
+                                                                                        !canUseProposal
+                                                                                    }
+                                                                                >
+                                                                                    {editingProposal ||
+                                                                                    plan.rules
+                                                                                        .length >
+                                                                                        1 ||
+                                                                                    plan.variables
+                                                                                        .length > 0
+                                                                                        ? 'Áp dụng thay đổi'
+                                                                                        : plan
+                                                                                                .rules[0]
+                                                                                                ?.replaceId ||
+                                                                                            legacyTarget
+                                                                                          ? 'Cập nhật luồng'
+                                                                                          : 'Thêm vào trang'}
+                                                                                </Button>
+                                                                            </>
+                                                                        )}
+                                                                    </CardFooter>
+                                                                </Card>
+                                                            )}
+                                                        {archived &&
+                                                            message.id !== proposalMessageId && (
+                                                                <details className="rounded-lg border border-border px-3 py-2.5">
+                                                                    <summary className="cursor-pointer text-muted-foreground text-xs">
+                                                                        Xem đề xuất trước
+                                                                        {message.application &&
+                                                                            ` · ${aiPlanState(scene, variables, message.application, pageState) === 'undone' ? 'Đã hoàn tác' : 'Đã áp dụng'}`}
+                                                                    </summary>
+                                                                    <PlanDetails
+                                                                        plan={archived}
+                                                                        scene={scene}
+                                                                        variables={variables}
+                                                                        libraryAssets={
+                                                                            libraryAssets
+                                                                        }
+                                                                        assets={assets}
+                                                                        page={page}
+                                                                        widthMm={widthMm}
+                                                                    />
+                                                                </details>
+                                                            )}
+                                                        {(() => {
+                                                            const resultData = message.result;
+                                                            if (
+                                                                !resultData ||
+                                                                resultData.status === 'proposal' ||
+                                                                resultData.status === 'edit_plan'
+                                                            ) {
+                                                                return null;
+                                                            }
+                                                            const choiceAssets =
+                                                                'choiceAssets' in resultData
+                                                                    ? (resultData.choiceAssets ??
+                                                                      [])
+                                                                    : [];
+                                                            const matchedChoices = new Set(
+                                                                choiceAssets
+                                                                    .map((item) =>
+                                                                        item.choice
+                                                                            ?.trim()
+                                                                            .toLowerCase(),
+                                                                    )
+                                                                    .filter(
+                                                                        (value): value is string =>
+                                                                            Boolean(value),
+                                                                    ),
+                                                            );
+                                                            const remainingChoices =
+                                                                message.id === lastMessageId &&
+                                                                'choices' in resultData
+                                                                    ? (
+                                                                          resultData.choices ?? []
+                                                                      ).filter(
+                                                                          (choice) =>
+                                                                              !matchedChoices.has(
+                                                                                  choice
+                                                                                      .trim()
+                                                                                      .toLowerCase(),
+                                                                              ),
+                                                                      )
+                                                                    : [];
+                                                            const sketchfabQuery =
+                                                                'sketchfabQuery' in resultData
+                                                                    ? resultData.sketchfabQuery
+                                                                    : undefined;
+                                                            if (
+                                                                !choiceAssets.length &&
+                                                                !remainingChoices.length &&
+                                                                !sketchfabQuery
+                                                            ) {
+                                                                return null;
+                                                            }
+                                                            return (
+                                                                <div className="flex flex-col gap-2">
+                                                                    {choiceAssets.length > 0 && (
+                                                                        <ChoiceAssetCards
+                                                                            assets={choiceAssets}
+                                                                            canPick={
+                                                                                message.id ===
+                                                                                lastMessageId
+                                                                            }
+                                                                            disabled={
+                                                                                pending || disabled
+                                                                            }
+                                                                            onPreview={
+                                                                                onPreviewAsset
+                                                                            }
+                                                                            onPick={(asset) =>
+                                                                                onSendChoice(
+                                                                                    asset.choice ??
+                                                                                        asset.name,
+                                                                                    asset,
+                                                                                )
+                                                                            }
+                                                                        />
+                                                                    )}
+                                                                    {remainingChoices.length >
+                                                                        0 && (
+                                                                        <div className="flex flex-wrap gap-2">
+                                                                            {remainingChoices.map(
+                                                                                (choice) => (
+                                                                                    <Button
+                                                                                        key={choice}
+                                                                                        variant="outline"
+                                                                                        size="sm"
+                                                                                        className="h-auto min-h-8 whitespace-normal text-left"
+                                                                                        disabled={
+                                                                                            pending ||
+                                                                                            disabled
+                                                                                        }
+                                                                                        onClick={() =>
+                                                                                            onSendChoice(
+                                                                                                choice,
+                                                                                            )
+                                                                                        }
+                                                                                    >
+                                                                                        {choice}
+                                                                                    </Button>
+                                                                                ),
+                                                                            )}
+                                                                        </div>
+                                                                    )}
+                                                                    {sketchfabQuery && (
+                                                                        <div className="flex flex-wrap gap-2">
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="outline"
+                                                                                size="sm"
+                                                                                className="h-auto min-h-8 gap-1.5 whitespace-normal text-left"
+                                                                                disabled={
+                                                                                    pending ||
+                                                                                    disabled
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    onOpenSketchfab(
+                                                                                        sketchfabQuery,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <Box
+                                                                                    className="size-3.5 shrink-0"
+                                                                                    aria-hidden="true"
+                                                                                />
+                                                                                Tìm “
+                                                                                {sketchfabQuery}”
+                                                                                trên Sketchfab
+                                                                            </Button>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })()}
+                                                    </MessageContent>
+                                                </Message>
+                                            )}
+                                        </AssistantTurn>
+                                    </MessageScrollerItem>
+                                );
+                            })}
+                        </MessageScrollerContent>
+                    </MessageScrollerViewport>
+                    <MessageScrollerButton aria-label="Đến tin nhắn mới nhất" />
+                </MessageScroller>
+            </MessageScrollerProvider>
+        </div>
+    );
+});
+
+const AssistantComposer = memo(function AssistantComposer({
+    ref,
+    open,
+    sessionKey,
+    surface,
+    initialInput,
+    initialReferences,
+    hasMessages,
+    disabled,
+    pending,
+    missingTarget,
+    visionEnabled,
+    expanded,
+    targetRule,
+    targetObject,
+    targetRuleId,
+    targetObjectId,
+    objects,
+    rules,
+    pageChoices,
+    rememberedLibraryAssets,
+    onDraftChange,
+    onLibraryData,
+    onSend,
+    onCancel,
+    onToggleVision,
+    onChangeScope,
+    onOpenSketchfab,
+    onOpenNarration,
+    onError,
+}: {
+    ref: Ref<AssistantComposerHandle>;
+    open: boolean;
+    sessionKey: string;
+    surface: 'design' | 'interactions';
+    initialInput: string;
+    initialReferences: ChatReference[];
+    hasMessages: boolean;
+    disabled: boolean;
+    pending: boolean;
+    missingTarget: boolean;
+    visionEnabled: boolean;
+    expanded: boolean;
+    targetRule: InteractionRule | undefined;
+    targetObject: SceneObject | undefined;
+    targetRuleId: string | undefined;
+    targetObjectId: string | undefined;
+    objects: SceneObject[];
+    rules: InteractionRule[];
+    pageChoices: ComposerChoice[];
+    rememberedLibraryAssets: Asset[];
+    onDraftChange: (draft: ComposerDraft, addedAsset?: Asset) => void;
+    onLibraryData: (assets: Asset[]) => void;
+    onSend: () => void;
+    onCancel: () => void;
+    onToggleVision: () => void;
+    onChangeScope: (value: string) => void;
+    onOpenSketchfab: (query: string) => void;
+    onOpenNarration: () => void;
+    onError: (message: string) => void;
+}) {
+    const [draft, setDraft] = useState<ComposerDraft>(() => ({
+        input: initialInput,
+        references: initialReferences,
+    }));
+    const latestDraft = useRef(draft);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [pickerQuery, setPickerQuery] = useState('');
+    const [pickerSource, setPickerSource] = useState<'page' | 'library'>('page');
+    const [pickerPosition, setPickerPosition] = useState({ width: 320, offset: 8 });
+    const [activeChoice, setActiveChoice] = useState(0);
+    const composer = useRef<HTMLTextAreaElement>(null);
+    const mirror = useRef<HTMLDivElement>(null);
+    const prevInputLen = useRef(initialInput.length);
+    const prevExpanded = useRef(expanded);
+    const pickerSearch = useRef<HTMLInputElement>(null);
+    const pickerList = useRef<HTMLDivElement>(null);
+    const pickerListId = useId();
+    const mentionCaret = useRef<number | null>(null);
+    const replacingReference = useRef<ChatReference | undefined>(undefined);
+
+    const libraryQuery = useDeferredValue(pickerQuery.trim().slice(0, 100));
+    const library = useQuery({
+        queryKey: ['assistant-library', sessionKey, libraryQuery],
+        enabled: open && pickerOpen && pickerSource === 'library',
+        queryFn: async ({ signal }) => {
+            const pages = await Promise.all(
+                (['mine', 'library'] as const).map((scope) =>
+                    assetsApi.list({ scope, q: libraryQuery }, signal),
+                ),
+            );
+            return pages.flatMap(({ data }) => data.filter((asset) => asset.status === 'READY'));
+        },
+    });
+    useEffect(() => {
+        if (library.data) onLibraryData(library.data);
+    }, [library.data, onLibraryData]);
+
+    const mergedLibraryAssets = useMemo(
+        () =>
+            new Map(
+                [...rememberedLibraryAssets, ...(library.data ?? [])].map((asset) => [
+                    asset.id,
+                    asset,
+                ]),
+            ),
+        [rememberedLibraryAssets, library.data],
+    );
+    const choices = useMemo<ComposerChoice[]>(
+        () => [
+            ...pageChoices,
+            ...Array.from(mergedLibraryAssets.values(), (asset) => ({
+                key: `asset:${asset.id}`,
+                label: asset.name,
+                mention: asset.name,
+                id: asset.id,
+                kind: 'asset' as const,
+                description: `${assetTypeLabels[asset.type]} · ${asset.scope === 'mine' ? 'Của tôi' : 'Thư viện'}`,
+                icon: libraryIcons[asset.type],
+                thumbnail: asset.thumbnailUrl,
+                url: undefined,
+            })),
+        ],
+        [pageChoices, mergedLibraryAssets],
+    );
+    const filteredChoices = useMemo(() => {
+        const query = searchable(pickerQuery);
+        return choices.filter(
+            (choice) =>
+                (choice.kind === 'asset') === (pickerSource === 'library') &&
+                searchable(`${choice.label} ${choice.description}`).includes(query),
+        );
+    }, [choices, pickerQuery, pickerSource]);
+    const highlightedChoice = filteredChoices[activeChoice] ?? filteredChoices[0];
+
+    const positionPicker = useCallback(() => {
+        const bounds = composer.current
+            ?.closest('[data-slot="input-group"]')
+            ?.getBoundingClientRect();
+        if (bounds) setPickerPosition({ width: bounds.width, offset: bounds.height + 16 });
+    }, []);
+
+    useLayoutEffect(() => {
+        if (!pickerOpen) return;
+        positionPicker();
+        window.addEventListener('resize', positionPicker);
+        return () => window.removeEventListener('resize', positionPicker);
+    }, [pickerOpen, positionPicker]);
+
+    // Auto-grow textarea height smoothly without intrinsic field-sizing layout thrash on every keystroke.
+    useLayoutEffect(() => {
+        const el = composer.current;
+        if (!el) return;
+        const value = draft.input;
+        const prevLen = prevInputLen.current;
+        const widthChanged = prevExpanded.current !== expanded;
+        prevInputLen.current = value.length;
+        prevExpanded.current = expanded;
+        if (!value) {
+            if (el.style.height) el.style.height = '';
+        } else {
+            if (el.style.height && (widthChanged || value.length < prevLen)) {
+                el.style.height = '';
+            }
+            if (el.scrollHeight > el.clientHeight) {
+                el.style.height = `${el.scrollHeight}px`;
+            }
+        }
+        if (mirror.current) {
+            mirror.current.scrollTop = el.scrollTop;
+        }
+    }, [draft.input, expanded]);
+
+    useEffect(() => {
+        if (!open) {
+            setPickerOpen(false);
+            setPickerQuery('');
+            mentionCaret.current = null;
+            replacingReference.current = undefined;
+        }
+    }, [open]);
+
+    const updateDraft = useCallback(
+        (next: ComposerDraft, addedAsset?: Asset) => {
+            latestDraft.current = next;
+            setDraft(next);
+            onDraftChange(next, addedAsset);
+        },
+        [onDraftChange],
+    );
+
+    const openPicker = useCallback(
+        (reference?: ChatReference, fromLibrary = false) => {
+            if (pending) return;
+            if (!reference && latestDraft.current.references.length >= 4) {
+                onError('Bạn đã thêm 4 tham chiếu. Bấm vào một tham chiếu để thay đổi.');
+                return;
+            }
+            replacingReference.current = reference;
+            const source = fromLibrary || reference?.key.startsWith('asset:') ? 'library' : 'page';
+            setPickerSource(source);
+            setPickerQuery('');
+            setActiveChoice(
+                Math.max(
+                    0,
+                    choices
+                        .filter(({ kind }) => (kind === 'asset') === (source === 'library'))
+                        .findIndex((choice) => choice.key === reference?.key),
+                ),
+            );
+            setPickerOpen(true);
+        },
+        [choices, onError, pending],
+    );
+
+    const insertReference = useCallback(
+        (choice: Pick<ComposerChoice, 'key' | 'id' | 'mention' | 'kind'>, createdAsset?: Asset) => {
+            const active = latestDraft.current;
+            const replacing = replacingReference.current;
+            if (!replacing && active.references.length >= 4) return;
+            let start = replacing?.start ?? composer.current?.selectionStart ?? active.input.length;
+            const end = replacing?.end ?? composer.current?.selectionEnd ?? start;
+            if (start === end && active.input[start - 1] === '@') start--;
+            const prefix = start > 0 && /\S/u.test(active.input[start - 1] ?? '') ? ' ' : '';
+            const nextCharacter = active.input[end] ?? '';
+            const suffix = !nextCharacter || /[^\s.,!?;:)]/u.test(nextCharacter) ? ' ' : '';
+            const mention = `@${choice.mention}`;
+            const next = replaceChatInput(
+                { messages: [], input: active.input, references: active.references },
+                start,
+                end,
+                `${prefix}${mention}${suffix}`,
+            );
+            if (next.input.length > 1200) {
+                onError('Nội dung quá dài. Hãy rút gọn tin nhắn trước khi thêm tham chiếu.');
+                return;
+            }
+            const mentionStart = start + prefix.length;
+            const mentionEnd = mentionStart + mention.length;
+            const asset = createdAsset ?? mergedLibraryAssets.get(choice.id);
+            mentionCaret.current = mentionEnd + (suffix || nextCharacter === ' ' ? 1 : 0);
+            updateDraft(
+                {
+                    input: next.input,
+                    references: [
+                        ...next.references,
+                        { key: choice.key, start: mentionStart, end: mentionEnd },
+                    ],
+                },
+                choice.kind === 'asset' ? asset : undefined,
+            );
+            onError('');
+            setPickerOpen(false);
+            setPickerQuery('');
+            replacingReference.current = undefined;
+        },
+        [mergedLibraryAssets, onError, updateDraft],
+    );
+
+    useImperativeHandle(
+        ref,
+        () => ({
+            focus: () => composer.current?.focus(),
+            syncDraft: (next) => {
+                latestDraft.current = next;
+                setDraft(next);
+            },
+            applyDraft: (next, options) => {
+                updateDraft(next);
+                if (options?.focus) composer.current?.focus();
+                if (options?.openLibraryPicker !== undefined && next.input.includes('@')) {
+                    const start = next.input.indexOf('@');
+                    openPicker({ key: '', start, end: start + 1 }, options.openLibraryPicker);
+                }
+            },
+            insertAssetReference: (asset) => {
+                insertReference(
+                    {
+                        key: `asset:${asset.id}`,
+                        id: asset.id,
+                        mention: asset.name,
+                        kind: 'asset',
+                    },
+                    asset,
+                );
+                requestAnimationFrame(() => composer.current?.focus());
+            },
+        }),
+        [insertReference, openPicker, updateDraft],
+    );
+
+    function referenceAtCaret() {
+        const input = composer.current;
+        if (!input || input.selectionStart !== input.selectionEnd) return;
+        return draft.references.find(
+            ({ start, end }) => start <= input.selectionStart && input.selectionStart <= end,
+        );
+    }
+
+    function selectReference(key: string) {
+        const choice = choices.find((item) => item.key === key);
+        if (!choice) return;
+        insertReference(choice);
+    }
+
+    const composerDisabled = disabled || pending;
+
+    return (
+        <div className="flex shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <form
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    onSend();
+                }}
+                className="flex flex-col gap-2"
+            >
+                <Field>
+                    <FieldLabel htmlFor="ai-chat-input" className="sr-only">
+                        Yêu cầu cho trợ lý
+                    </FieldLabel>
+                    <div className="w-full min-w-0">
+                        <InputGroup
+                            className={
+                                composerDisabled
+                                    ? 'bg-muted opacity-[var(--opacity-disabled)]'
+                                    : 'has-disabled:bg-surface has-disabled:opacity-100'
+                            }
+                        >
+                            <div className="relative min-w-0 flex-1">
+                                <ReferenceHighlights
+                                    input={draft.input}
+                                    references={draft.references}
+                                    mirrorRef={mirror}
+                                />
+                                <InputGroupTextarea
+                                    ref={composer}
+                                    id="ai-chat-input"
+                                    rows={2}
+                                    maxLength={1200}
+                                    value={draft.input}
+                                    disabled={composerDisabled}
+                                    className="no-scrollbar relative max-h-40 min-h-20 overflow-y-auto [scrollbar-gutter:stable] placeholder:text-muted-foreground placeholder:opacity-100"
+                                    placeholder={
+                                        targetRule
+                                            ? 'Sửa luồng hoặc hỏi cách hoạt động…'
+                                            : targetObject
+                                              ? 'Sửa đối tượng hoặc hỏi thuộc tính…'
+                                              : hasMessages
+                                                ? 'Chỉnh tiếp hoặc hỏi về đề xuất…'
+                                                : surface === 'design'
+                                                  ? 'Yêu cầu chỉnh sửa, hỏi cách làm hoặc gõ @…'
+                                                  : 'Mô tả bố cục hoặc tương tác bạn muốn…'
+                                    }
+                                    aria-describedby="ai-chat-shortcuts"
+                                    onScroll={(event) => {
+                                        if (mirror.current)
+                                            mirror.current.scrollTop =
+                                                event.currentTarget.scrollTop;
+                                    }}
+                                    onClick={() => {
+                                        const reference = referenceAtCaret();
+                                        if (reference) openPicker(reference);
+                                    }}
+                                    onChange={(event) => {
+                                        const { value, selectionStart } = event.currentTarget;
+                                        const active = latestDraft.current;
+                                        const nextSession = editChatInput(
+                                            {
+                                                messages: [],
+                                                input: active.input,
+                                                references: active.references,
+                                            },
+                                            value,
+                                        );
+                                        const next: ComposerDraft = {
+                                            input: nextSession.input,
+                                            references: nextSession.references ?? [],
+                                        };
+                                        updateDraft(next);
+                                        if (
+                                            value[selectionStart - 1] === '@' &&
+                                            next.references.length < 4
+                                        )
+                                            openPicker();
+                                    }}
+                                    onKeyDown={(event) => {
+                                        if (
+                                            event.key === 'Enter' &&
+                                            !event.shiftKey &&
+                                            !event.nativeEvent.isComposing &&
+                                            event.keyCode !== 229
+                                        ) {
+                                            event.preventDefault();
+                                            event.currentTarget.form?.requestSubmit();
+                                        }
+                                    }}
+                                />
+                            </div>
+                            <InputGroupAddon align="inline-end" className="self-end pb-1.5">
+                                {pending ? (
+                                    <InputGroupButton
+                                        size="icon-xs"
+                                        aria-label="Dừng phản hồi"
+                                        onClick={(event) => {
+                                            // The same button becomes submit after cancel; suppress this click's default action.
+                                            event.preventDefault();
+                                            onCancel();
+                                        }}
+                                    >
+                                        <Square />
+                                    </InputGroupButton>
+                                ) : (
+                                    <InputGroupButton
+                                        type="submit"
+                                        size="icon-xs"
+                                        variant="default"
+                                        aria-label="Gửi tin nhắn"
+                                        disabled={disabled || missingTarget || !draft.input.trim()}
+                                    >
+                                        <ArrowUp />
+                                    </InputGroupButton>
+                                )}
+                            </InputGroupAddon>
+                        </InputGroup>
+                    </div>
+                </Field>
+                <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
+                    <Popover
+                        open={pickerOpen}
+                        onOpenChange={(next) => {
+                            if (next) openPicker(referenceAtCaret());
+                            else {
+                                setPickerOpen(false);
+                                setPickerQuery('');
+                                replacingReference.current = undefined;
+                            }
+                        }}
+                    >
+                        <PopoverTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="xs"
+                                className="gap-1 rounded-md px-2 font-normal text-muted-foreground hover:text-foreground [&_svg]:size-3.5"
+                                aria-label="Chọn đối tượng hoặc âm thanh"
+                                title="Tham chiếu đối tượng hoặc tài nguyên thư viện"
+                                disabled={pending}
+                            >
+                                <AtSign aria-hidden="true" />
+                                <span>Tham chiếu</span>
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                            side="top"
+                            align="start"
+                            sideOffset={pickerPosition.offset}
+                            collisionPadding={12}
+                            className="max-h-[min(24rem,var(--radix-popover-content-available-height))] max-w-[calc(100vw-2rem)] gap-0 overflow-hidden p-0"
+                            style={{ width: pickerPosition.width }}
+                            aria-label="Tham chiếu trên trang"
+                            onOpenAutoFocus={(event) => {
+                                event.preventDefault();
+                                pickerSearch.current?.focus();
+                            }}
+                            onCloseAutoFocus={(event) => {
+                                event.preventDefault();
+                                composer.current?.focus();
+                                if (mentionCaret.current !== null) {
+                                    composer.current?.setSelectionRange(
+                                        mentionCaret.current,
+                                        mentionCaret.current,
+                                    );
+                                    mentionCaret.current = null;
+                                }
+                            }}
+                        >
+                            <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-3 pb-2">
+                                <h3 className="m-0 font-semibold text-sm">
+                                    {replacingReference.current
+                                        ? 'Đổi tham chiếu'
+                                        : 'Thêm tham chiếu'}
+                                </h3>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    aria-label="Đóng chọn tham chiếu"
+                                    onClick={() => setPickerOpen(false)}
+                                >
+                                    <X />
+                                </Button>
+                            </div>
+                            <fieldset className="m-0 flex shrink-0 items-center gap-1 border-0 px-3 pb-2">
+                                <legend className="sr-only">Nguồn tham chiếu</legend>
+                                {(['page', 'library'] as const).map((source) => (
+                                    <Button
+                                        key={source}
+                                        variant={pickerSource === source ? 'secondary' : 'ghost'}
+                                        size="sm"
+                                        aria-pressed={pickerSource === source}
+                                        onClick={() => {
+                                            setPickerSource(source);
+                                            setActiveChoice(0);
+                                            pickerSearch.current?.focus();
+                                        }}
+                                    >
+                                        {source === 'page' ? 'Trên trang' : 'Thư viện'}
+                                    </Button>
+                                ))}
+                                {pickerSource === 'library' && (
+                                    <div className="ml-auto flex items-center gap-1">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="gap-1.5"
+                                            onClick={() => {
+                                                setPickerOpen(false);
+                                                onOpenSketchfab(pickerQuery);
+                                            }}
+                                        >
+                                            <Box className="size-3.5" aria-hidden="true" />
+                                            Sketchfab
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="gap-1.5"
+                                            onClick={() => {
+                                                setPickerOpen(false);
+                                                onOpenNarration();
+                                            }}
+                                        >
+                                            <AudioLines className="size-3.5" aria-hidden="true" />
+                                            Tạo lời đọc
+                                        </Button>
+                                    </div>
+                                )}
+                            </fieldset>
+                            <div className="shrink-0 px-3 pb-2">
+                                <InputGroup>
+                                    <InputGroupAddon>
+                                        <Search aria-hidden="true" />
+                                    </InputGroupAddon>
+                                    <InputGroupInput
+                                        ref={pickerSearch}
+                                        role="combobox"
+                                        aria-expanded={pickerOpen}
+                                        aria-autocomplete="list"
+                                        aria-controls={pickerListId}
+                                        aria-activedescendant={
+                                            highlightedChoice
+                                                ? `${pickerListId}-${highlightedChoice.key}`
+                                                : undefined
+                                        }
+                                        aria-label={
+                                            pickerSource === 'page'
+                                                ? 'Tìm đối tượng hoặc âm thanh'
+                                                : 'Tìm tài nguyên thư viện'
+                                        }
+                                        placeholder={
+                                            pickerSource === 'page'
+                                                ? 'Tìm đối tượng, âm thanh…'
+                                                : 'Tìm mô hình, ảnh, video, âm thanh…'
+                                        }
+                                        value={pickerQuery}
+                                        onChange={(event) => {
+                                            setPickerQuery(event.target.value);
+                                            setActiveChoice(0);
+                                        }}
+                                        onKeyDown={(event) => {
+                                            if (
+                                                event.nativeEvent.isComposing ||
+                                                event.keyCode === 229
+                                            )
+                                                return;
+                                            if (event.key === 'Enter') {
+                                                event.preventDefault();
+                                                if (highlightedChoice)
+                                                    selectReference(highlightedChoice.key);
+                                            }
+                                            if (
+                                                ['ArrowDown', 'ArrowUp'].includes(event.key) &&
+                                                filteredChoices.length
+                                            ) {
+                                                event.preventDefault();
+                                                const offset = event.key === 'ArrowDown' ? 1 : -1;
+                                                setActiveChoice(
+                                                    (activeChoice +
+                                                        offset +
+                                                        filteredChoices.length) %
+                                                        filteredChoices.length,
+                                                );
+                                                requestAnimationFrame(() =>
+                                                    pickerList.current
+                                                        ?.querySelector('[aria-selected="true"]')
+                                                        ?.scrollIntoView({
+                                                            block: 'nearest',
+                                                        }),
+                                                );
+                                            }
+                                        }}
+                                    />
+                                    {pickerQuery && (
+                                        <InputGroupAddon align="inline-end">
+                                            <InputGroupButton
+                                                aria-label="Xóa tìm kiếm"
+                                                size="icon-xs"
+                                                onClick={() => {
+                                                    setPickerQuery('');
+                                                    setActiveChoice(0);
+                                                    pickerSearch.current?.focus();
+                                                }}
+                                            >
+                                                <X />
+                                            </InputGroupButton>
+                                        </InputGroupAddon>
+                                    )}
+                                </InputGroup>
+                            </div>
+                            <div
+                                ref={pickerList}
+                                id={pickerListId}
+                                role="listbox"
+                                aria-label={
+                                    pickerSource === 'page'
+                                        ? 'Đối tượng và âm thanh'
+                                        : 'Tài nguyên thư viện'
+                                }
+                                className="no-scrollbar min-h-0 overflow-y-auto overscroll-contain px-2 pb-2"
+                            >
+                                {filteredChoices.map((choice, index) => {
+                                    const Icon = choice.icon;
+                                    const current = replacingReference.current?.key === choice.key;
+                                    return (
+                                        <Button
+                                            key={choice.key}
+                                            id={`${pickerListId}-${choice.key}`}
+                                            role="option"
+                                            tabIndex={-1}
+                                            aria-selected={highlightedChoice?.key === choice.key}
+                                            variant={
+                                                highlightedChoice?.key === choice.key
+                                                    ? 'secondary'
+                                                    : 'ghost'
+                                            }
+                                            className="h-auto min-h-14 w-full justify-start gap-3 text-left"
+                                            onPointerMove={() => setActiveChoice(index)}
+                                            onMouseDown={(event) => event.preventDefault()}
+                                            onClick={() => selectReference(choice.key)}
+                                        >
+                                            <span
+                                                aria-hidden="true"
+                                                className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface ring-1 ring-border"
+                                            >
+                                                {choice.thumbnail ? (
+                                                    <img
+                                                        src={choice.thumbnail}
+                                                        alt=""
+                                                        className="size-full object-contain p-1"
+                                                    />
+                                                ) : (
+                                                    <Icon className="text-muted-foreground" />
+                                                )}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block truncate">
+                                                    {choice.label}
+                                                </span>
+                                                <span className="block truncate font-normal text-muted-foreground text-xs">
+                                                    {choice.description}
+                                                </span>
+                                            </span>
+                                            {current && (
+                                                <span className="flex shrink-0 items-center gap-1 text-muted-foreground text-xs">
+                                                    <Check />
+                                                    Đang chọn
+                                                </span>
+                                            )}
+                                        </Button>
+                                    );
+                                })}
+                            </div>
+                            {!filteredChoices.length && (
+                                <Empty className="shrink-0 gap-2 px-5 py-6">
+                                    <EmptyHeader className="gap-1">
+                                        <EmptyTitle className="text-sm">
+                                            <p role="status">
+                                                {pickerSource === 'library'
+                                                    ? library.isError
+                                                        ? 'Chưa tải được thư viện'
+                                                        : library.isFetching
+                                                          ? 'Đang tìm tài nguyên…'
+                                                          : 'Không tìm thấy tài nguyên'
+                                                    : pageChoices.some(
+                                                            ({ kind }) => kind !== 'asset',
+                                                        )
+                                                      ? 'Không tìm thấy kết quả'
+                                                      : 'Trang chưa có đối tượng hoặc âm thanh'}
+                                            </p>
+                                        </EmptyTitle>
+                                        <EmptyDescription className="text-xs">
+                                            {pickerSource === 'library'
+                                                ? library.isError && (
+                                                      <Button
+                                                          size="sm"
+                                                          variant="outline"
+                                                          onClick={() => void library.refetch()}
+                                                      >
+                                                          Thử lại
+                                                      </Button>
+                                                  )
+                                                : pageChoices.some(({ kind }) => kind !== 'asset')
+                                                  ? 'Thử tên khác hoặc tìm theo loại đối tượng.'
+                                                  : 'Thêm nội dung vào trang để chọn tham chiếu.'}
+                                        </EmptyDescription>
+                                    </EmptyHeader>
+                                </Empty>
+                            )}
+                            {highlightedChoice?.url && (
+                                <div className="shrink-0 px-3 pb-2">
+                                    {/* biome-ignore lint/a11y/useMediaCaption: Author-provided audio has no transcript in the asset metadata. */}
+                                    <audio
+                                        key={highlightedChoice.url}
+                                        controls
+                                        preload="none"
+                                        src={highlightedChoice.url}
+                                        className="h-8 w-full"
+                                        aria-label={`Nghe ${highlightedChoice.label}`}
+                                    />
+                                </div>
+                            )}
+                        </PopoverContent>
+                    </Popover>
+                    {!targetRule && (
+                        <Button
+                            type="button"
+                            variant={visionEnabled ? 'secondary' : 'ghost'}
+                            size="xs"
+                            className={cn(
+                                'shrink-0 gap-1 rounded-md px-2 font-normal hover:text-foreground [&_svg]:size-3.5',
+                                visionEnabled ? 'text-foreground' : 'text-muted-foreground',
+                            )}
+                            aria-pressed={visionEnabled}
+                            aria-label="Kèm ảnh trang khi hỏi AI"
+                            title={
+                                visionEnabled
+                                    ? 'Đang gửi kèm ảnh trang & bố cục 3D để AI nhìn và thiết kế chính xác hơn'
+                                    : 'Đang tắt gửi ảnh (nhanh hơn). Bật để AI nhìn ảnh trang & bố cục 3D'
+                            }
+                            disabled={pending}
+                            onClick={onToggleVision}
+                        >
+                            {visionEnabled ? (
+                                <Eye aria-hidden="true" />
+                            ) : (
+                                <EyeOff aria-hidden="true" />
+                            )}
+                            <span className="max-[420px]:sr-only">Kèm ảnh</span>
+                        </Button>
+                    )}
+                    <Select
+                        value={
+                            targetRuleId
+                                ? `rule:${targetRuleId}`
+                                : targetObjectId
+                                  ? `object:${targetObjectId}`
+                                  : 'page'
+                        }
+                        disabled={pending}
+                        onValueChange={onChangeScope}
+                    >
+                        <SelectTrigger
+                            size="sm"
+                            aria-label="Phạm vi trao đổi"
+                            className="m-0 h-7 w-auto min-w-0 max-w-[min(42%,10.5rem)] gap-1.5 rounded-md border-transparent bg-muted px-2 py-1 text-xs [--control-height-sm:28px]"
+                            title={
+                                targetObject
+                                    ? objectName(targetObject)
+                                    : targetRule?.name || 'Trang hiện tại'
+                            }
+                        >
+                            {targetRule ? (
+                                <Workflow aria-hidden="true" />
+                            ) : targetObject ? (
+                                <Box aria-hidden="true" />
+                            ) : (
+                                <NotepadText aria-hidden="true" />
+                            )}
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent side="top" align="start" sideOffset={8} className="w-72">
+                            <SelectGroup>
+                                <SelectItem value="page">Trang hiện tại</SelectItem>
+                            </SelectGroup>
+                            <SelectSeparator />
+                            <SelectGroup>
+                                <SelectLabel>Chỉnh sửa luồng</SelectLabel>
+                                {targetRuleId && !targetRule && (
+                                    <SelectItem value={`rule:${targetRuleId}`} disabled>
+                                        Luồng đã bị xóa
+                                    </SelectItem>
+                                )}
+                                {rules.length === 0 && !(targetRuleId && !targetRule) ? (
+                                    <p className="m-0 px-2 py-1.5 text-muted-foreground/80 text-xs">
+                                        Chưa có luồng tương tác nào
+                                    </p>
+                                ) : (
+                                    rules.map((rule, index) => (
+                                        <SelectItem key={rule.id} value={`rule:${rule.id}`}>
+                                            {rule.name || `Luồng ${index + 1}`}
+                                        </SelectItem>
+                                    ))
+                                )}
+                            </SelectGroup>
+                            <SelectSeparator />
+                            <SelectGroup>
+                                <SelectLabel>Chỉnh đối tượng</SelectLabel>
+                                {targetObjectId && !targetObject && (
+                                    <SelectItem value={`object:${targetObjectId}`} disabled>
+                                        Đối tượng đã bị xóa
+                                    </SelectItem>
+                                )}
+                                {objects.length === 0 && !(targetObjectId && !targetObject) ? (
+                                    <p className="m-0 px-2 py-1.5 text-muted-foreground/80 text-xs">
+                                        Chưa có đối tượng nào trên trang
+                                    </p>
+                                ) : (
+                                    objects.map((object, index) => (
+                                        <SelectItem
+                                            key={object.id}
+                                            value={`object:${object.id}`}
+                                            disabled={object.locked}
+                                        >
+                                            {pageChoices[index]?.label ?? objectName(object)}
+                                            {object.locked ? ' (đã khóa)' : ''}
+                                        </SelectItem>
+                                    ))
+                                )}
+                            </SelectGroup>
+                        </SelectContent>
+                    </Select>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                className="ml-auto text-muted-foreground"
+                                aria-label="Hướng dẫn nhập chat"
+                            >
+                                <CircleHelp />
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" align="end" sideOffset={8}>
+                            <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
+                                <Kbd>Enter</Kbd>
+                                <span>Gửi tin nhắn</span>
+                                <Kbd>Shift + Enter</Kbd>
+                                <span>Xuống dòng</span>
+                                <Kbd>@</Kbd>
+                                <span>Chọn từ trang hoặc thư viện</span>
+                            </div>
+                        </TooltipContent>
+                    </Tooltip>
+                    <span id="ai-chat-shortcuts" className="sr-only">
+                        Enter để gửi, Shift và Enter để xuống dòng. Gõ @ để chọn tham chiếu.
+                    </span>
+                </div>
+            </form>
+        </div>
+    );
+});
+
 function AssistantChat({
     surface,
     scene,
@@ -1010,6 +2449,14 @@ function AssistantChat({
     const queryClient = useQueryClient();
     const [session, setSession] = useState<ChatSession>(() => readChat(sessionKey));
     const latestSession = useRef(session);
+    const [initialDraft] = useState<ComposerDraft>(() => ({
+        input: session.input,
+        references: session.references ?? [],
+    }));
+    const [hasDraft, setHasDraft] = useState(() =>
+        Boolean(session.input || session.references?.length),
+    );
+    const [libraryCache, setLibraryCache] = useState<Asset[]>([]);
     const [pending, setPending] = useState(false);
     const activity = useRef<AssistantActivityHandle>(null);
     const [freshReply, setFreshReply] = useState<string>();
@@ -1020,7 +2467,10 @@ function AssistantChat({
         open: false,
         query: '',
     });
-    const openSketchfab = (query = '') => setSketchfabDialog({ open: true, query: query.trim() });
+    const openSketchfab = useCallback(
+        (query = '') => setSketchfabDialog({ open: true, query: query.trim() }),
+        [],
+    );
     const [previewAsset, setPreviewAsset] = useState<AiChoiceAsset | null>(null);
     const [preview, setPreview] = useState<{
         scene: Scene;
@@ -1038,46 +2488,10 @@ function AssistantChat({
     );
     const request = useRef<AbortController | null>(null);
     const pendingBefore = useRef<ChatSession | null>(null);
-    const [pickerOpen, setPickerOpen] = useState(false);
-    const [pickerQuery, setPickerQuery] = useState('');
-    const [pickerSource, setPickerSource] = useState<'page' | 'library'>('page');
-    const libraryQuery = useDeferredValue(pickerQuery.trim().slice(0, 100));
-    const library = useQuery({
-        queryKey: ['assistant-library', sessionKey, libraryQuery],
-        enabled: open && pickerOpen && pickerSource === 'library',
-        queryFn: async ({ signal }) => {
-            const pages = await Promise.all(
-                (['mine', 'library'] as const).map((scope) =>
-                    assetsApi.list({ scope, q: libraryQuery }, signal),
-                ),
-            );
-            return pages.flatMap(({ data }) => data.filter((asset) => asset.status === 'READY'));
-        },
-    });
-    const [pickerPosition, setPickerPosition] = useState({ width: 320, offset: 8 });
-    const [activeChoice, setActiveChoice] = useState(0);
     const [expanded, setExpanded] = useState(false);
-    const pickerSearch = useRef<HTMLInputElement>(null);
-    const pickerList = useRef<HTMLDivElement>(null);
-    const pickerListId = useId();
     const accepting = useRef(false);
-    const composer = useRef<HTMLTextAreaElement>(null);
-    const mirror = useRef<HTMLDivElement>(null);
-    const mentionCaret = useRef<number | null>(null);
-    const replacingReference = useRef<ChatReference | undefined>(undefined);
+    const composerHandle = useRef<AssistantComposerHandle>(null);
     const mobile = useIsMobile();
-    const positionPicker = useCallback(() => {
-        const bounds = composer.current
-            ?.closest('[data-slot="input-group"]')
-            ?.getBoundingClientRect();
-        if (bounds) setPickerPosition({ width: bounds.width, offset: bounds.height + 16 });
-    }, []);
-    useLayoutEffect(() => {
-        if (!pickerOpen) return;
-        positionPicker();
-        window.addEventListener('resize', positionPicker);
-        return () => window.removeEventListener('resize', positionPicker);
-    }, [pickerOpen, positionPicker]);
     const { id: pageId, revision } = page;
     const widthMm = pageWidthMm(book.pageFormat, book.pageWidthMm);
     const pageState = useMemo(
@@ -1115,12 +2529,56 @@ function AssistantChat({
             latestSession.current = next;
             saveChat(sessionKey, next);
             setSession(next);
+            const nextHasDraft = Boolean(next.input || next.references?.length);
+            setHasDraft((prev) => (prev === nextHasDraft ? prev : nextHasDraft));
         },
         [sessionKey],
     );
+    const handleDraftChange = useCallback(
+        (next: ComposerDraft, addedAsset?: Asset) => {
+            const current = latestSession.current;
+            const nextLibraryAssets = addedAsset
+                ? [
+                      ...(current.libraryAssets ?? []).filter(({ id }) => id !== addedAsset.id),
+                      addedAsset,
+                  ].slice(-16)
+                : current.libraryAssets;
+            const updated: ChatSession = {
+                ...current,
+                input: next.input,
+                references: next.references,
+                ...(addedAsset ? { libraryAssets: nextLibraryAssets } : {}),
+            };
+            latestSession.current = updated;
+            saveChat(sessionKey, updated, { debounceMs: 350 });
+            if (addedAsset) {
+                setSession(updated);
+            }
+            const nextHasDraft = Boolean(next.input || next.references.length);
+            setHasDraft((prev) => (prev === nextHasDraft ? prev : nextHasDraft));
+        },
+        [sessionKey],
+    );
+    const handleLibraryData = useCallback((loaded: Asset[]) => {
+        setLibraryCache((prev) => {
+            if (
+                prev.length === loaded.length &&
+                prev.every((item, index) => item.id === loaded[index]?.id)
+            )
+                return prev;
+            return loaded;
+        });
+    }, []);
     const cancel = useCallback(() => {
         request.current?.abort();
-        if (pendingBefore.current) update(pendingBefore.current);
+        if (pendingBefore.current) {
+            const restored = pendingBefore.current;
+            update(restored);
+            composerHandle.current?.syncDraft({
+                input: restored.input,
+                references: restored.references ?? [],
+            });
+        }
         pendingBefore.current = null;
         request.current = null;
         setPending(false);
@@ -1128,10 +2586,7 @@ function AssistantChat({
     }, [update]);
     function close() {
         cancel();
-        setPickerOpen(false);
-        setPickerQuery('');
-        mentionCaret.current = null;
-        replacingReference.current = undefined;
+        flushChat(sessionKey);
         setPreview(null);
         setConfirmRemoval(undefined);
         onClose();
@@ -1140,46 +2595,108 @@ function AssistantChat({
         () => () => {
             request.current?.abort();
             if (pendingBefore.current) saveChat(sessionKey, pendingBefore.current);
+            else flushChat(sessionKey);
         },
         [sessionKey],
     );
     useEffect(() => {
-        if (open) composer.current?.focus();
+        if (open) composerHandle.current?.focus();
         else {
             cancel();
+            flushChat(sessionKey);
             setPreview(null);
             setPreviewAsset(null);
             setConfirmRemoval(undefined);
-            setPickerOpen(false);
-            setPickerQuery('');
-            mentionCaret.current = null;
-            replacingReference.current = undefined;
         }
-    }, [open, cancel]);
+    }, [open, cancel, sessionKey]);
     useEffect(() => {
         if (disabled || preview?.snapshot !== signature) setPreview(null);
     }, [disabled, signature, preview?.snapshot]);
     const last = session.messages.at(-1);
-    const proposalMessage = session.messages.findLast((message) => !!resultPlan(message.result));
-    const plan = resultPlan(proposalMessage?.result);
-    const canUseProposal =
-        !!proposalMessage &&
-        session.messages
-            .slice(session.messages.indexOf(proposalMessage) + 1)
-            .every((message) => message.role === 'user' || message.result?.status === 'answer');
-    const hasObjectEdits = !!(
-        plan?.objectEdits?.length ||
-        plan?.objectAdds?.length ||
-        plan?.removeObjectIds?.length
-    );
-    const hasPageEdits = Boolean(plan?.pageSettings || plan?.pageTitle !== undefined);
-    const removalCount = (plan?.removeObjectIds?.length ?? 0) + (plan?.removeRuleIds?.length ?? 0);
-    const editingProposal = hasObjectEdits || hasPageEdits || !!removalCount;
-    const objectCount =
-        (plan?.objectEdits?.length ?? 0) +
-        (plan?.objectAdds?.length ?? 0) +
-        (plan?.removeObjectIds?.length ?? 0);
-    const ruleCount = (plan?.rules.length ?? 0) + (plan?.removeRuleIds?.length ?? 0);
+    const proposalState = useMemo(() => {
+        const proposalMessage = session.messages.findLast(
+            (message) => !!resultPlan(message.result),
+        );
+        const plan = resultPlan(proposalMessage?.result);
+        const canUseProposal =
+            !!proposalMessage &&
+            session.messages
+                .slice(session.messages.indexOf(proposalMessage) + 1)
+                .every((message) => message.role === 'user' || message.result?.status === 'answer');
+        const hasObjectEdits = !!(
+            plan?.objectEdits?.length ||
+            plan?.objectAdds?.length ||
+            plan?.removeObjectIds?.length
+        );
+        const hasPageEdits = Boolean(plan?.pageSettings || plan?.pageTitle !== undefined);
+        const removalCount =
+            (plan?.removeObjectIds?.length ?? 0) + (plan?.removeRuleIds?.length ?? 0);
+        const editingProposal = hasObjectEdits || hasPageEdits || !!removalCount;
+        const objectCount =
+            (plan?.objectEdits?.length ?? 0) +
+            (plan?.objectAdds?.length ?? 0) +
+            (plan?.removeObjectIds?.length ?? 0);
+        const ruleCount = (plan?.rules.length ?? 0) + (plan?.removeRuleIds?.length ?? 0);
+        const proposal =
+            proposalMessage?.result?.status === 'proposal'
+                ? proposalMessage.result.rule
+                : undefined;
+        const stale = !!proposalMessage && proposalMessage.snapshot !== signature;
+        const appliedEdit = proposalMessage?.application;
+        const appliedMessage = !!appliedEdit;
+        const applicationState: ReturnType<typeof aiPlanState> | undefined = appliedEdit
+            ? aiPlanState(scene, variables, appliedEdit, pageState)
+            : undefined;
+        const lastApplied = session.messages.findLast(
+            (message) =>
+                message.application &&
+                aiPlanState(scene, variables, message.application, pageState) !== 'undone',
+        );
+        const legacyTarget =
+            proposal && lastApplied?.result?.status === 'proposal'
+                ? lastApplied.application?.rules[0]?.after.id
+                : undefined;
+        const beforeRules = appliedEdit && [
+            ...appliedEdit.rules.flatMap(({ before }) => (before ? [before] : [])),
+            ...(appliedEdit.removedRules?.map(({ item }) => item) ?? []),
+        ];
+        return {
+            proposalMessage,
+            plan,
+            canUseProposal,
+            hasObjectEdits,
+            hasPageEdits,
+            removalCount,
+            editingProposal,
+            objectCount,
+            ruleCount,
+            proposal,
+            stale,
+            appliedEdit,
+            appliedMessage,
+            applicationState,
+            legacyTarget,
+            beforeRules,
+        };
+    }, [session.messages, signature, scene, variables, pageState]);
+    const {
+        proposalMessage,
+        plan,
+        canUseProposal,
+        hasObjectEdits,
+        hasPageEdits,
+        removalCount,
+        editingProposal,
+        objectCount,
+        ruleCount,
+        proposal,
+        stale,
+        appliedEdit,
+        appliedMessage,
+        applicationState,
+        legacyTarget,
+        beforeRules,
+    } = proposalState;
     const previewModes = preview?.rule
         ? ([
               ['rule', 'Thử riêng luồng'],
@@ -1197,23 +2714,6 @@ function AssistantChat({
                   ['page', 'Nghe thử trang'],
               ] as const)
             : [];
-    const proposal =
-        proposalMessage?.result?.status === 'proposal' ? proposalMessage.result.rule : undefined;
-    const stale = !!proposalMessage && proposalMessage.snapshot !== signature;
-    const appliedEdit = proposalMessage?.application;
-    const appliedMessage = !!appliedEdit;
-    const applicationState = appliedEdit
-        ? aiPlanState(scene, variables, appliedEdit, pageState)
-        : undefined;
-    const lastApplied = session.messages.findLast(
-        (message) =>
-            message.application &&
-            aiPlanState(scene, variables, message.application, pageState) !== 'undone',
-    );
-    const legacyTarget =
-        proposal && lastApplied?.result?.status === 'proposal'
-            ? lastApplied.application?.rules[0]?.after.id
-            : undefined;
     useEffect(() => {
         if (applicationState !== 'undone') return;
         const active = latestSession.current;
@@ -1225,168 +2725,105 @@ function AssistantChat({
         )
             update({ ...active, targetObjectId: undefined });
     }, [applicationState, scene, update]);
-    const beforeRules = appliedEdit && [
-        ...appliedEdit.rules.flatMap(({ before }) => (before ? [before] : [])),
-        ...(appliedEdit.removedRules?.map(({ item }) => item) ?? []),
-    ];
-    const references = session.references ?? [];
     const targetRule = scene.interactions.find((rule) => rule.id === session.targetRuleId);
     const targetObject = scene.objects.find((object) => object.id === session.targetObjectId);
-    const missingTarget =
-        (session.targetRuleId && !targetRule) || (session.targetObjectId && !targetObject);
+    const missingTarget = Boolean(
+        (session.targetRuleId && !targetRule) || (session.targetObjectId && !targetObject),
+    );
     const notice =
         error ||
         (missingTarget ? 'Nội dung đã chọn không còn trên trang. Hãy chọn lại phạm vi.' : '');
     // UI notices live in the transcript, without becoming AI history or consuming composer space.
-    const chatMessages: ChatMessage[] = pending
-        ? [...session.messages, { id: 'pending', role: 'assistant', content: '' }]
-        : notice
-          ? [...session.messages, { id: 'notice', role: 'assistant', content: notice }]
-          : session.messages;
+    const chatMessages: ChatMessage[] = useMemo(
+        () =>
+            pending
+                ? [...session.messages, { id: 'pending', role: 'assistant', content: '' }]
+                : notice
+                  ? [...session.messages, { id: 'notice', role: 'assistant', content: notice }]
+                  : session.messages,
+        [pending, notice, session.messages],
+    );
     const sameScope =
         proposalMessage?.targetRuleId === session.targetRuleId &&
         proposalMessage?.targetObjectId === session.targetObjectId;
-    const names = scene.objects.map(objectName);
-    const libraryAssets = new Map(
-        [...(session.libraryAssets ?? []), ...(library.data ?? [])].map((asset) => [
-            asset.id,
-            asset,
-        ]),
+    const libraryAssets = useMemo(
+        () =>
+            new Map(
+                [...(session.libraryAssets ?? []), ...libraryCache].map((asset) => [
+                    asset.id,
+                    asset,
+                ]),
+            ),
+        [session.libraryAssets, libraryCache],
     );
-    const choices = [
-        ...scene.objects.map((object, index) => {
-            const name = objectName(object);
-            const mention =
-                names.indexOf(name) === names.lastIndexOf(name) ? name : `${name} · ${index + 1}`;
-            return {
-                key: `object:${object.id}`,
-                label: mention,
-                mention,
-                id: object.id,
-                kind: 'object',
-                description: sceneObjectLabel(object),
-                icon: referenceIcons[object.type],
-                thumbnail: 'assetId' in object ? assets[object.assetId]?.thumbnailUrl : null,
-                url: undefined,
-            };
-        }),
-        ...Object.entries(assets)
-            .filter(([, asset]) => asset.type === 'AUDIO')
-            .map(([id, asset], index) => {
-                const label =
-                    scene.objects.find((object) => 'assetId' in object && object.assetId === id)
-                        ?.name ||
-                    (page.settings.narrationAssetId === id
-                        ? 'Lời thuyết minh trang'
-                        : page.settings.backgroundAudioAssetId === id
-                          ? 'Âm thanh nền trang'
-                          : `Âm thanh ${index + 1}`);
+    const pageChoices = useMemo<ComposerChoice[]>(() => {
+        const names = scene.objects.map(objectName);
+        return [
+            ...scene.objects.map((object, index) => {
+                const name = objectName(object);
+                const mention =
+                    names.indexOf(name) === names.lastIndexOf(name)
+                        ? name
+                        : `${name} · ${index + 1}`;
                 return {
-                    key: `audio:${id}`,
-                    label,
-                    mention: label,
-                    id,
-                    kind: 'audio',
-                    description: 'Tệp âm thanh',
-                    icon: Volume2,
-                    thumbnail: null,
-                    url: asset.url,
+                    key: `object:${object.id}`,
+                    label: mention,
+                    mention,
+                    id: object.id,
+                    kind: 'object' as const,
+                    description: sceneObjectLabel(object),
+                    icon: referenceIcons[object.type],
+                    thumbnail: 'assetId' in object ? assets[object.assetId]?.thumbnailUrl : null,
+                    url: undefined,
                 };
             }),
-        ...Array.from(libraryAssets.values(), (asset) => ({
-            key: `asset:${asset.id}`,
-            label: asset.name,
-            mention: asset.name,
-            id: asset.id,
-            kind: 'asset',
-            description: `${assetTypeLabels[asset.type]} · ${asset.scope === 'mine' ? 'Của tôi' : 'Thư viện'}`,
-            icon: libraryIcons[asset.type],
-            thumbnail: asset.thumbnailUrl,
-            url: undefined,
-        })),
-    ];
-    const query = searchable(pickerQuery);
-    const sourceChoices = choices.filter(
-        ({ kind }) => (kind === 'asset') === (pickerSource === 'library'),
+            ...Object.entries(assets)
+                .filter(([, asset]) => asset.type === 'AUDIO')
+                .map(([id, asset], index) => {
+                    const label =
+                        scene.objects.find((object) => 'assetId' in object && object.assetId === id)
+                            ?.name ||
+                        (page.settings.narrationAssetId === id
+                            ? 'Lời thuyết minh trang'
+                            : page.settings.backgroundAudioAssetId === id
+                              ? 'Âm thanh nền trang'
+                              : `Âm thanh ${index + 1}`);
+                    return {
+                        key: `audio:${id}`,
+                        label,
+                        mention: label,
+                        id,
+                        kind: 'audio' as const,
+                        description: 'Tệp âm thanh',
+                        icon: Volume2,
+                        thumbnail: null,
+                        url: asset.url,
+                    };
+                }),
+        ];
+    }, [
+        scene.objects,
+        assets,
+        page.settings.narrationAssetId,
+        page.settings.backgroundAudioAssetId,
+    ]);
+    const choices = useMemo<ComposerChoice[]>(
+        () => [
+            ...pageChoices,
+            ...Array.from(libraryAssets.values(), (asset) => ({
+                key: `asset:${asset.id}`,
+                label: asset.name,
+                mention: asset.name,
+                id: asset.id,
+                kind: 'asset' as const,
+                description: `${assetTypeLabels[asset.type]} · ${asset.scope === 'mine' ? 'Của tôi' : 'Thư viện'}`,
+                icon: libraryIcons[asset.type],
+                thumbnail: asset.thumbnailUrl,
+                url: undefined,
+            })),
+        ],
+        [pageChoices, libraryAssets],
     );
-    const filteredChoices = sourceChoices.filter((choice) =>
-        searchable(`${choice.label} ${choice.description}`).includes(query),
-    );
-    const highlightedChoice = filteredChoices[activeChoice] ?? filteredChoices[0];
-    function referenceAtCaret() {
-        const input = composer.current;
-        if (!input || input.selectionStart !== input.selectionEnd) return;
-        return references.find(
-            ({ start, end }) => start <= input.selectionStart && input.selectionStart <= end,
-        );
-    }
-    function openPicker(reference?: ChatReference, fromLibrary = false) {
-        if (pending) return;
-        if (!reference && (latestSession.current.references?.length ?? 0) >= 4) {
-            setError('Bạn đã thêm 4 tham chiếu. Bấm vào một tham chiếu để thay đổi.');
-            return;
-        }
-        replacingReference.current = reference;
-        const source = fromLibrary || reference?.key.startsWith('asset:') ? 'library' : 'page';
-        setPickerSource(source);
-        setPickerQuery('');
-        setActiveChoice(
-            Math.max(
-                0,
-                choices
-                    .filter(({ kind }) => (kind === 'asset') === (source === 'library'))
-                    .findIndex((choice) => choice.key === reference?.key),
-            ),
-        );
-        setPickerOpen(true);
-    }
-    function insertReference(
-        choice: Pick<(typeof choices)[number], 'key' | 'id' | 'mention' | 'kind'>,
-        createdAsset?: Asset,
-    ) {
-        const active = latestSession.current;
-        const replacing = replacingReference.current;
-        if (!replacing && (active.references?.length ?? 0) >= 4) return;
-        let start = replacing?.start ?? composer.current?.selectionStart ?? active.input.length;
-        const end = replacing?.end ?? composer.current?.selectionEnd ?? start;
-        if (start === end && active.input[start - 1] === '@') start--;
-        const prefix = start > 0 && /\S/u.test(active.input[start - 1] ?? '') ? ' ' : '';
-        const nextCharacter = active.input[end] ?? '';
-        const suffix = !nextCharacter || /[^\s.,!?;:)]/u.test(nextCharacter) ? ' ' : '';
-        const mention = `@${choice.mention}`;
-        const next = replaceChatInput(active, start, end, `${prefix}${mention}${suffix}`);
-        if (next.input.length > 1200) {
-            setError('Nội dung quá dài. Hãy rút gọn tin nhắn trước khi thêm tham chiếu.');
-            return;
-        }
-        const mentionStart = start + prefix.length;
-        const mentionEnd = mentionStart + mention.length;
-        const asset = createdAsset ?? libraryAssets.get(choice.id);
-        mentionCaret.current = mentionEnd + (suffix || nextCharacter === ' ' ? 1 : 0);
-        update({
-            ...next,
-            references: [
-                ...next.references,
-                { key: choice.key, start: mentionStart, end: mentionEnd },
-            ],
-            libraryAssets:
-                choice.kind === 'asset' && asset
-                    ? [
-                          ...(next.libraryAssets ?? []).filter(({ id }) => id !== asset.id),
-                          asset,
-                      ].slice(-16)
-                    : next.libraryAssets,
-        });
-        setError('');
-        setPickerOpen(false);
-        setPickerQuery('');
-        replacingReference.current = undefined;
-    }
-    function selectReference(key: string) {
-        const choice = choices.find((item) => item.key === key);
-        if (!choice) return;
-        insertReference(choice);
-    }
     async function send(text = latestSession.current.input, pickedAsset?: AiChoiceAsset) {
         const before = latestSession.current;
         if (request.current || disabled || missingTarget || !text.trim()) return;
@@ -1455,10 +2892,21 @@ function AssistantChat({
                         .filter(([, asset]) => asset.type === 'AUDIO')
                         .map(([id]) => id)
                         .slice(0, 60),
-                    history: history.slice(-20).map((message) => ({
-                        role: message.role,
-                        content: message.wireContent ?? message.content,
-                    })),
+                    history: history.slice(-20).map((message) => {
+                        const raw = message.wireContent ?? message.content;
+                        return {
+                            role: message.role,
+                            content:
+                                message.role === 'assistant' &&
+                                message.snapshot &&
+                                message.snapshot !== signature
+                                    ? `[Ngữ cảnh cũ trước khi trang thay đổi]\n${raw}`.slice(
+                                          0,
+                                          2000,
+                                      )
+                                    : raw.slice(0, 2000),
+                        };
+                    }),
                     editor: {
                         variables,
                         currentPlan,
@@ -1528,7 +2976,7 @@ function AssistantChat({
                         : 'Bạn có thể xem thử đề xuất hoặc nhắn tiếp để chỉnh lại.'
                     : result.message;
             const assistantWire = summarizePlanForHistory(result, scene.objects);
-            update({
+            const cleared: ChatSession = {
                 ...before,
                 input: '',
                 references: [],
@@ -1546,7 +2994,9 @@ function AssistantChat({
                         targetObjectId: before.targetObjectId,
                     },
                 ],
-            });
+            };
+            update(cleared);
+            composerHandle.current?.syncDraft({ input: '', references: [] });
         } catch (cause) {
             if (controller.signal.aborted) return;
             try {
@@ -1564,8 +3014,13 @@ function AssistantChat({
             if (
                 controller.signal.aborted &&
                 latestSession.current.messages.at(-1)?.id === userMessage.id
-            )
+            ) {
                 update(retry);
+                composerHandle.current?.syncDraft({
+                    input: retry.input,
+                    references: retry.references ?? [],
+                });
+            }
             if (request.current === controller) {
                 pendingBefore.current = null;
                 request.current = null;
@@ -1715,104 +3170,192 @@ function AssistantChat({
         setPreviewAsset(null);
         setConfirmRemoval(undefined);
         setError('');
-        setPickerOpen(false);
-        setPickerQuery('');
-        mentionCaret.current = null;
-        replacingReference.current = undefined;
         update({ messages: [], input: '' });
-        composer.current?.focus();
+        composerHandle.current?.syncDraft({ input: '', references: [] });
+        composerHandle.current?.focus();
     }
-    const suggestions: { label: string; input: string; library?: boolean }[] = targetRule
-        ? [
-              {
-                  label: 'Thêm bước đợi 2 giây',
-                  input: 'Thêm bước đợi 2 giây ở đầu luồng này, giữ nguyên các bước còn lại.',
-              },
-          ]
-        : targetObject
-          ? [{ label: 'Thu nhỏ 20%', input: 'Thu nhỏ đối tượng đã chọn 20%, giữ nguyên vị trí.' }]
-          : [
-                ...(scene.objects.some((object) => !object.locked)
-                    ? [{ label: 'Chỉnh bố cục', input: 'Thu nhỏ @ khoảng 20%, giữ nguyên vị trí.' }]
-                    : []),
-                ...(surface === 'design'
-                    ? [
-                          ...(visionEnabled
-                              ? [
-                                    {
-                                        label: 'Gợi ý thiết kế trang',
-                                        input: 'Nhìn ảnh trang sách và bố cục hiện tại, gợi ý giúp tôi 2–3 phương án thiết kế (vị trí, màu sắc, ánh sáng và tương tác) phù hợp nhất.',
-                                    },
-                                ]
-                              : []),
-                          {
-                              label: 'Thêm từ thư viện',
-                              input: 'Thêm @ vào giữa trang.',
-                              library: true,
-                          },
-                          {
-                              label: 'Thêm văn bản',
-                              input: 'Thêm văn bản “Khám phá thế giới AR” vào giữa trang.',
-                          },
-                          {
-                              label: 'Thiết lập không gian trang',
-                              input: 'Đổi ánh sáng trang sang tông ấm và đặt tiêu đề trang phù hợp.',
-                          },
-                      ]
-                    : []),
-                ...(surface === 'design' && scene.objects.some((object) => !object.locked)
-                    ? [
-                          {
-                              label: 'Ẩn đối tượng khi mở trang',
-                              input: 'Đặt @ ở trạng thái ẩn ban đầu trên trang.',
-                          },
-                      ]
-                    : []),
-                ...(surface === 'interactions'
-                    ? [
-                          {
-                              label: 'Chạm để hiện thông tin',
-                              input: 'Khi chạm vào đối tượng, hiện thẻ thông tin.',
-                          },
-                          ...(scene.objects.some(
-                              (object) => object.type === 'model' && !object.locked,
-                          )
-                              ? [
-                                    {
-                                        label: 'Chuyển động lặp vô hạn',
-                                        input: 'Khi vào trang, cho @ di chuyển qua lại nhẹ và bật Lặp vô hạn.',
-                                    },
-                                ]
-                              : []),
-                          {
-                              label: 'Tạo câu hỏi có điểm',
-                              input: 'Khi vào trang, hỏi “Mặt Trời mọc ở hướng nào?” với hai đáp án “Đông” và “Tây”. Đáp án đúng là “Đông”. Nếu trả lời đúng, cộng 1 điểm.',
-                          },
-                      ]
-                    : []),
-            ];
-    if (
-        surface === 'interactions' &&
-        !targetRule &&
-        !targetObject &&
-        choices.some((choice) => choice.kind === 'audio')
-    )
-        suggestions.push({
-            label: 'Phát lời đọc khi vào trang',
-            input: 'Khi vào trang, phát lời đọc.',
-        });
-    suggestions.push(
-        targetRule
-            ? {
-                  label: 'Giải thích luồng này',
-                  input: 'Giải thích luồng đang chọn chạy như thế nào. Giữ nguyên trang.',
-              }
-            : {
-                  label: 'Hướng dẫn sử dụng',
-                  input: 'Hướng dẫn tôi cách tạo, xem thử, áp dụng và hoàn tác một đề xuất trong Bookaria.',
-              },
+    const hasUnlockableObject = useMemo(
+        () => scene.objects.some((object) => !object.locked),
+        [scene.objects],
     );
+    const hasUnlockableModel = useMemo(
+        () => scene.objects.some((object) => object.type === 'model' && !object.locked),
+        [scene.objects],
+    );
+    const hasAudioChoice = useMemo(
+        () => pageChoices.some((choice) => choice.kind === 'audio'),
+        [pageChoices],
+    );
+    const suggestions = useMemo(() => {
+        const list: { label: string; input: string; library?: boolean }[] = targetRule
+            ? [
+                  {
+                      label: 'Thêm bước đợi 2 giây',
+                      input: 'Thêm bước đợi 2 giây ở đầu luồng này, giữ nguyên các bước còn lại.',
+                  },
+              ]
+            : targetObject
+              ? [
+                    {
+                        label: 'Thu nhỏ 20%',
+                        input: 'Thu nhỏ đối tượng đã chọn 20%, giữ nguyên vị trí.',
+                    },
+                ]
+              : [
+                    ...(hasUnlockableObject
+                        ? [
+                              {
+                                  label: 'Chỉnh bố cục',
+                                  input: 'Thu nhỏ @ khoảng 20%, giữ nguyên vị trí.',
+                              },
+                          ]
+                        : []),
+                    ...(surface === 'design'
+                        ? [
+                              ...(visionEnabled
+                                  ? [
+                                        {
+                                            label: 'Gợi ý thiết kế trang',
+                                            input: 'Nhìn ảnh trang sách và bố cục hiện tại, gợi ý giúp tôi 2–3 phương án thiết kế (vị trí, màu sắc, ánh sáng và tương tác) phù hợp nhất.',
+                                        },
+                                    ]
+                                  : []),
+                              {
+                                  label: 'Thêm từ thư viện',
+                                  input: 'Thêm @ vào giữa trang.',
+                                  library: true,
+                              },
+                              {
+                                  label: 'Thêm văn bản',
+                                  input: 'Thêm văn bản “Khám phá thế giới AR” vào giữa trang.',
+                              },
+                              {
+                                  label: 'Thiết lập không gian trang',
+                                  input: 'Đổi ánh sáng trang sang tông ấm và đặt tiêu đề trang phù hợp.',
+                              },
+                          ]
+                        : []),
+                    ...(surface === 'design' && hasUnlockableObject
+                        ? [
+                              {
+                                  label: 'Ẩn đối tượng khi mở trang',
+                                  input: 'Đặt @ ở trạng thái ẩn ban đầu trên trang.',
+                              },
+                          ]
+                        : []),
+                    ...(surface === 'interactions'
+                        ? [
+                              {
+                                  label: 'Chạm để hiện thông tin',
+                                  input: 'Khi chạm vào đối tượng, hiện thẻ thông tin.',
+                              },
+                              ...(hasUnlockableModel
+                                  ? [
+                                        {
+                                            label: 'Chuyển động lặp vô hạn',
+                                            input: 'Khi vào trang, cho @ di chuyển qua lại nhẹ và bật Lặp vô hạn.',
+                                        },
+                                    ]
+                                  : []),
+                              {
+                                  label: 'Tạo câu hỏi có điểm',
+                                  input: 'Khi vào trang, hỏi “Mặt Trời mọc ở hướng nào?” với hai đáp án “Đông” và “Tây”. Đáp án đúng là “Đông”. Nếu trả lời đúng, cộng 1 điểm.',
+                              },
+                          ]
+                        : []),
+                ];
+        if (surface === 'interactions' && !targetRule && !targetObject && hasAudioChoice) {
+            list.push({
+                label: 'Phát lời đọc khi vào trang',
+                input: 'Khi vào trang, phát lời đọc.',
+            });
+        }
+        list.push(
+            targetRule
+                ? {
+                      label: 'Giải thích luồng này',
+                      input: 'Giải thích luồng đang chọn chạy như thế nào. Giữ nguyên trang.',
+                  }
+                : {
+                      label: 'Hướng dẫn sử dụng',
+                      input: 'Hướng dẫn tôi cách tạo, xem thử, áp dụng và hoàn tác một đề xuất trong Bookaria.',
+                  },
+        );
+        return list;
+    }, [
+        targetRule,
+        targetObject,
+        hasUnlockableObject,
+        hasUnlockableModel,
+        hasAudioChoice,
+        surface,
+        visionEnabled,
+    ]);
+    const rememberedLibraryAssets = useMemo(
+        () => session.libraryAssets ?? [],
+        [session.libraryAssets],
+    );
+    const actionsRef = useRef({ send, accept });
+    actionsRef.current = { send, accept };
+    const handleSendFromComposer = useCallback(() => {
+        void actionsRef.current.send();
+    }, []);
+    const handleSendChoice = useCallback((text: string, pickedAsset?: AiChoiceAsset) => {
+        void actionsRef.current.send(text, pickedAsset);
+    }, []);
+    const handleAcceptProposal = useCallback((test: boolean) => {
+        actionsRef.current.accept(test);
+    }, []);
+    const handleSelectSuggestion = useCallback((input: string, fromLibrary?: boolean) => {
+        composerHandle.current?.applyDraft(
+            { input, references: [] },
+            { focus: true, openLibraryPicker: fromLibrary },
+        );
+    }, []);
+    const handleToggleVision = useCallback(() => {
+        const current = latestSession.current;
+        const currentVision = isVisionEnabled(
+            current.targetRuleId,
+            current.visionBySurface,
+            surface,
+        );
+        update({
+            ...current,
+            visionBySurface: {
+                ...current.visionBySurface,
+                [surface]: !currentVision,
+            },
+        });
+    }, [surface, update]);
+    const handleChangeScope = useCallback(
+        (value: string) => {
+            const current = latestSession.current;
+            update({
+                ...current,
+                targetRuleId: value.startsWith('rule:') ? value.slice(5) : undefined,
+                targetObjectId: value.startsWith('object:') ? value.slice(7) : undefined,
+            });
+            setPreview(null);
+            setError('');
+        },
+        [update],
+    );
+    const handleOpenNarration = useCallback(() => setNarrationOpen(true), []);
     if (!open) return null;
+    const emptyTitle = targetRule
+        ? 'Cần hỗ trợ gì với luồng này?'
+        : targetObject
+          ? `Cần hỗ trợ gì với ${objectName(targetObject)}?`
+          : surface === 'design'
+            ? 'Bạn muốn chỉnh gì trên trang?'
+            : 'Bạn muốn tạo tương tác gì?';
+    const emptyDescription = targetRule
+        ? 'Yêu cầu chỉnh sửa hoặc hỏi cách luồng hoạt động.'
+        : targetObject
+          ? 'Yêu cầu chỉnh sửa hoặc hỏi về thuộc tính của đối tượng.'
+          : surface === 'design'
+            ? 'Thêm nội dung, chỉnh trang hoặc hỏi cách sử dụng Studio.'
+            : 'Tạo, sửa hoặc hỏi cách một tương tác hoạt động.';
     const body = (
         <>
             <header className="flex min-h-14 shrink-0 items-center gap-2.5 px-4 py-2">
@@ -1831,7 +3374,7 @@ function AssistantChat({
                     title="Cuộc trao đổi mới"
                     aria-label="Cuộc trao đổi mới"
                     onClick={fresh}
-                    disabled={!session.messages.length && !session.input && !references.length}
+                    disabled={!session.messages.length && !hasDraft}
                 >
                     <Plus />
                 </Button>
@@ -1858,1107 +3401,77 @@ function AssistantChat({
                 </Button>
             </header>
             <Separator />
-            <div className="min-h-0 flex-1">
-                <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-                    <FollowLatestMessage
-                        messageId={messageSlotId(chatMessages, chatMessages.length - 1)}
-                    />
-                    <MessageScroller>
-                        <MessageScrollerViewport aria-label="Lịch sử trao đổi">
-                            <MessageScrollerContent aria-busy={pending} className="gap-5 px-3 py-4">
-                                {!session.messages.length && !notice && (
-                                    <MessageScrollerItem messageId="welcome">
-                                        <Empty className="gap-5 px-0 pt-7 pb-2">
-                                            <EmptyHeader className="gap-2 px-2">
-                                                <EmptyTitle className="text-lg leading-tight">
-                                                    <h3>
-                                                        {targetRule
-                                                            ? 'Cần hỗ trợ gì với luồng này?'
-                                                            : targetObject
-                                                              ? `Cần hỗ trợ gì với ${objectName(targetObject)}?`
-                                                              : surface === 'design'
-                                                                ? 'Bạn muốn chỉnh gì trên trang?'
-                                                                : 'Bạn muốn tạo tương tác gì?'}
-                                                    </h3>
-                                                </EmptyTitle>
-                                                <EmptyDescription className="text-xs">
-                                                    {targetRule
-                                                        ? 'Yêu cầu chỉnh sửa hoặc hỏi cách luồng hoạt động.'
-                                                        : targetObject
-                                                          ? 'Yêu cầu chỉnh sửa hoặc hỏi về thuộc tính của đối tượng.'
-                                                          : surface === 'design'
-                                                            ? 'Thêm nội dung, chỉnh trang hoặc hỏi cách sử dụng Studio.'
-                                                            : 'Tạo, sửa hoặc hỏi cách một tương tác hoạt động.'}
-                                                </EmptyDescription>
-                                            </EmptyHeader>
-                                            <EmptyContent className="max-w-none items-stretch gap-2 text-left">
-                                                {suggestions.map(({ label, input, library }) => (
-                                                    <Button
-                                                        key={label}
-                                                        variant="outline"
-                                                        className="h-auto min-h-10 justify-start whitespace-normal rounded-md text-left"
-                                                        disabled={disabled}
-                                                        onClick={() => {
-                                                            update({
-                                                                ...session,
-                                                                input,
-                                                                references: [],
-                                                            });
-                                                            composer.current?.focus();
-                                                            if (input.includes('@')) {
-                                                                const start = input.indexOf('@');
-                                                                openPicker(
-                                                                    {
-                                                                        key: '',
-                                                                        start,
-                                                                        end: start + 1,
-                                                                    },
-                                                                    library,
-                                                                );
-                                                            }
-                                                        }}
-                                                    >
-                                                        <ChevronRight
-                                                            data-icon="inline-start"
-                                                            className="text-muted-foreground"
-                                                        />
-                                                        <span className="min-w-0 flex-1">
-                                                            {label}
-                                                        </span>
-                                                    </Button>
-                                                ))}
-                                            </EmptyContent>
-                                        </Empty>
-                                    </MessageScrollerItem>
-                                )}
-                                {chatMessages.map((message, index) => {
-                                    const archived = resultPlan(message.result);
-                                    const isUser = message.role === 'user';
-                                    const isPending = message.id === 'pending';
-                                    const isNotice = message.id === 'notice';
-                                    const slotId = messageSlotId(chatMessages, index) ?? message.id;
-                                    return (
-                                        <MessageScrollerItem
-                                            key={slotId}
-                                            messageId={slotId}
-                                            className={
-                                                isPending || message.id === freshReply
-                                                    ? '[content-visibility:visible]'
-                                                    : undefined
-                                            }
-                                        >
-                                            <AssistantTurn pending={isPending}>
-                                                {isPending ? (
-                                                    <AssistantActivity
-                                                        ref={activity}
-                                                        paused={pickerOpen || Boolean(preview)}
-                                                    />
-                                                ) : (
-                                                    <Message
-                                                        align={isUser ? 'end' : 'start'}
-                                                        className={
-                                                            message.id === freshReply
-                                                                ? 'fade-in slide-in-from-bottom-2 animate-in duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none'
-                                                                : undefined
-                                                        }
-                                                        data-assistant-reply={
-                                                            isUser || isNotice
-                                                                ? undefined
-                                                                : message.id
-                                                        }
-                                                        data-assistant-notice={
-                                                            isNotice || undefined
-                                                        }
-                                                    >
-                                                        <MessageContent className="gap-2">
-                                                            {!isUser && (
-                                                                <MessageHeader className="gap-2 px-0">
-                                                                    <span
-                                                                        aria-hidden="true"
-                                                                        className="grid size-6 shrink-0 place-items-center"
-                                                                    >
-                                                                        <Boki
-                                                                            state="idle"
-                                                                            size={24}
-                                                                        />
-                                                                    </span>
-                                                                    Trợ lý Boki
-                                                                </MessageHeader>
-                                                            )}
-                                                            {!archived && (
-                                                                <Bubble
-                                                                    variant={
-                                                                        isUser
-                                                                            ? 'secondary'
-                                                                            : 'ghost'
-                                                                    }
-                                                                >
-                                                                    <BubbleContent
-                                                                        className="whitespace-pre-wrap"
-                                                                        role={
-                                                                            isNotice
-                                                                                ? 'alert'
-                                                                                : undefined
-                                                                        }
-                                                                    >
-                                                                        {isUser && (
-                                                                            <span className="sr-only">
-                                                                                Bạn{' '}
-                                                                            </span>
-                                                                        )}
-                                                                        {message.content}
-                                                                    </BubbleContent>
-                                                                </Bubble>
-                                                            )}
-                                                            {plan &&
-                                                                message.id ===
-                                                                    proposalMessage?.id && (
-                                                                    <Card
-                                                                        size="sm"
-                                                                        role="region"
-                                                                        aria-label={
-                                                                            editingProposal
-                                                                                ? 'Đề xuất chỉnh sửa'
-                                                                                : 'Đề xuất tương tác'
-                                                                        }
-                                                                        className="data-[size=sm]:[--card-spacing:--spacing(4)]"
-                                                                    >
-                                                                        <CardHeader>
-                                                                            <CardTitle className="flex items-center gap-2">
-                                                                                {editingProposal
-                                                                                    ? 'Đề xuất chỉnh sửa'
-                                                                                    : 'Đề xuất tương tác'}
-                                                                            </CardTitle>
-                                                                            <CardDescription>
-                                                                                {[
-                                                                                    hasPageEdits &&
-                                                                                        'thiết lập trang',
-                                                                                    objectCount >
-                                                                                        0 &&
-                                                                                        `${objectCount} đối tượng`,
-                                                                                    ruleCount > 0 &&
-                                                                                        `${ruleCount} luồng`,
-                                                                                ]
-                                                                                    .filter(Boolean)
-                                                                                    .join(' · ')}
-                                                                            </CardDescription>
-                                                                        </CardHeader>
-                                                                        <CardContent>
-                                                                            <details
-                                                                                open={
-                                                                                    !appliedMessage
-                                                                                }
-                                                                            >
-                                                                                <summary
-                                                                                    hidden={
-                                                                                        !appliedMessage
-                                                                                    }
-                                                                                    className="cursor-pointer text-muted-foreground text-xs"
-                                                                                >
-                                                                                    Xem chi tiết
-                                                                                    thay đổi
-                                                                                </summary>
-                                                                                <PlanDetails
-                                                                                    plan={plan}
-                                                                                    scene={scene}
-                                                                                    variables={
-                                                                                        variables
-                                                                                    }
-                                                                                    libraryAssets={
-                                                                                        libraryAssets
-                                                                                    }
-                                                                                    assets={assets}
-                                                                                    page={page}
-                                                                                    widthMm={
-                                                                                        widthMm
-                                                                                    }
-                                                                                    beforeObjects={
-                                                                                        appliedEdit
-                                                                                            ? [
-                                                                                                  ...(appliedEdit.objects?.flatMap(
-                                                                                                      ({
-                                                                                                          before,
-                                                                                                      }) =>
-                                                                                                          before
-                                                                                                              ? [
-                                                                                                                    before,
-                                                                                                                ]
-                                                                                                              : [],
-                                                                                                  ) ??
-                                                                                                      []),
-                                                                                                  ...(appliedEdit.removedObjects?.map(
-                                                                                                      ({
-                                                                                                          item,
-                                                                                                      }) =>
-                                                                                                          item,
-                                                                                                  ) ??
-                                                                                                      []),
-                                                                                              ]
-                                                                                            : undefined
-                                                                                    }
-                                                                                    beforeRules={
-                                                                                        beforeRules
-                                                                                    }
-                                                                                />
-                                                                            </details>
-                                                                            {stale &&
-                                                                                !appliedMessage && (
-                                                                                    <Alert className="mt-3">
-                                                                                        <AlertDescription>
-                                                                                            {!sameScope
-                                                                                                ? 'Phạm vi đã thay đổi. Gửi yêu cầu tiếp để tạo đề xuất cho phạm vi mới.'
-                                                                                                : 'Trang hoặc tài nguyên đã thay đổi. Gửi yêu cầu tiếp để kiểm tra lại đề xuất.'}
-                                                                                        </AlertDescription>
-                                                                                    </Alert>
-                                                                                )}
-                                                                        </CardContent>
-                                                                        <CardFooter className="flex flex-wrap gap-2 border-border border-t bg-muted/30 px-4 py-3">
-                                                                            {appliedMessage ? (
-                                                                                <div className="flex flex-col gap-1.5">
-                                                                                    <Badge
-                                                                                        variant={
-                                                                                            applicationState ===
-                                                                                            'undone'
-                                                                                                ? 'neutral'
-                                                                                                : 'success'
-                                                                                        }
-                                                                                    >
-                                                                                        {applicationState !==
-                                                                                            'undone' && (
-                                                                                            <Check />
-                                                                                        )}
-                                                                                        {applicationState ===
-                                                                                        'undone'
-                                                                                            ? 'Đã hoàn tác'
-                                                                                            : applicationState ===
-                                                                                                'changed'
-                                                                                              ? 'Đã áp dụng · Có chỉnh sửa tiếp'
-                                                                                              : 'Đã áp dụng vào bản nháp'}
-                                                                                    </Badge>
-                                                                                    <p className="m-0 text-muted-foreground text-xs">
-                                                                                        {applicationState ===
-                                                                                        'undone'
-                                                                                            ? 'Dùng Redo để làm lại hoặc nhắn yêu cầu mới.'
-                                                                                            : 'Dùng Undo trên thanh công cụ để lùi thay đổi gần nhất.'}
-                                                                                    </p>
-                                                                                </div>
-                                                                            ) : (
-                                                                                <>
-                                                                                    <Button
-                                                                                        variant="outline"
-                                                                                        size="sm"
-                                                                                        onClick={() =>
-                                                                                            accept(
-                                                                                                true,
-                                                                                            )
-                                                                                        }
-                                                                                        disabled={
-                                                                                            stale ||
-                                                                                            disabled ||
-                                                                                            pending ||
-                                                                                            !canUseProposal
-                                                                                        }
-                                                                                    >
-                                                                                        <Play data-icon="inline-start" />
-                                                                                        {hasObjectEdits ||
-                                                                                        hasPageEdits
-                                                                                            ? 'Xem thử'
-                                                                                            : 'Chạy thử'}
-                                                                                    </Button>
-                                                                                    <Button
-                                                                                        size="sm"
-                                                                                        onClick={() =>
-                                                                                            accept(
-                                                                                                false,
-                                                                                            )
-                                                                                        }
-                                                                                        disabled={
-                                                                                            stale ||
-                                                                                            disabled ||
-                                                                                            pending ||
-                                                                                            !canUseProposal
-                                                                                        }
-                                                                                    >
-                                                                                        {editingProposal ||
-                                                                                        plan.rules
-                                                                                            .length >
-                                                                                            1 ||
-                                                                                        plan
-                                                                                            .variables
-                                                                                            .length >
-                                                                                            0
-                                                                                            ? 'Áp dụng thay đổi'
-                                                                                            : plan
-                                                                                                    .rules[0]
-                                                                                                    ?.replaceId ||
-                                                                                                legacyTarget
-                                                                                              ? 'Cập nhật luồng'
-                                                                                              : 'Thêm vào trang'}
-                                                                                    </Button>
-                                                                                </>
-                                                                            )}
-                                                                        </CardFooter>
-                                                                    </Card>
-                                                                )}
-                                                            {archived &&
-                                                                message.id !==
-                                                                    proposalMessage?.id && (
-                                                                    <details className="rounded-lg border border-border px-3 py-2.5">
-                                                                        <summary className="cursor-pointer text-muted-foreground text-xs">
-                                                                            Xem đề xuất trước
-                                                                            {message.application &&
-                                                                                ` · ${aiPlanState(scene, variables, message.application, pageState) === 'undone' ? 'Đã hoàn tác' : 'Đã áp dụng'}`}
-                                                                        </summary>
-                                                                        <PlanDetails
-                                                                            plan={archived}
-                                                                            scene={scene}
-                                                                            variables={variables}
-                                                                            libraryAssets={
-                                                                                libraryAssets
-                                                                            }
-                                                                            assets={assets}
-                                                                            page={page}
-                                                                            widthMm={widthMm}
-                                                                        />
-                                                                    </details>
-                                                                )}
-                                                            {(() => {
-                                                                const resultData = message.result;
-                                                                if (
-                                                                    !resultData ||
-                                                                    resultData.status ===
-                                                                        'proposal' ||
-                                                                    resultData.status ===
-                                                                        'edit_plan'
-                                                                ) {
-                                                                    return null;
-                                                                }
-                                                                const choiceAssets =
-                                                                    'choiceAssets' in resultData
-                                                                        ? (resultData.choiceAssets ??
-                                                                          [])
-                                                                        : [];
-                                                                const matchedChoices = new Set(
-                                                                    choiceAssets
-                                                                        .map((item) =>
-                                                                            item.choice
-                                                                                ?.trim()
-                                                                                .toLowerCase(),
-                                                                        )
-                                                                        .filter(
-                                                                            (
-                                                                                value,
-                                                                            ): value is string =>
-                                                                                Boolean(value),
-                                                                        ),
-                                                                );
-                                                                const remainingChoices =
-                                                                    message.id === last?.id &&
-                                                                    'choices' in resultData
-                                                                        ? (
-                                                                              resultData.choices ??
-                                                                              []
-                                                                          ).filter(
-                                                                              (choice) =>
-                                                                                  !matchedChoices.has(
-                                                                                      choice
-                                                                                          .trim()
-                                                                                          .toLowerCase(),
-                                                                                  ),
-                                                                          )
-                                                                        : [];
-                                                                const sketchfabQuery =
-                                                                    'sketchfabQuery' in resultData
-                                                                        ? resultData.sketchfabQuery
-                                                                        : undefined;
-                                                                if (
-                                                                    !choiceAssets.length &&
-                                                                    !remainingChoices.length &&
-                                                                    !sketchfabQuery
-                                                                ) {
-                                                                    return null;
-                                                                }
-                                                                return (
-                                                                    <div className="flex flex-col gap-2">
-                                                                        {choiceAssets.length >
-                                                                            0 && (
-                                                                            <ChoiceAssetCards
-                                                                                assets={
-                                                                                    choiceAssets
-                                                                                }
-                                                                                canPick={
-                                                                                    message.id ===
-                                                                                    last?.id
-                                                                                }
-                                                                                disabled={
-                                                                                    pending ||
-                                                                                    disabled
-                                                                                }
-                                                                                onPreview={
-                                                                                    setPreviewAsset
-                                                                                }
-                                                                                onPick={(asset) =>
-                                                                                    void send(
-                                                                                        asset.choice ??
-                                                                                            asset.name,
-                                                                                        asset,
-                                                                                    )
-                                                                                }
-                                                                            />
-                                                                        )}
-                                                                        {remainingChoices.length >
-                                                                            0 && (
-                                                                            <div className="flex flex-wrap gap-2">
-                                                                                {remainingChoices.map(
-                                                                                    (choice) => (
-                                                                                        <Button
-                                                                                            key={
-                                                                                                choice
-                                                                                            }
-                                                                                            variant="outline"
-                                                                                            size="sm"
-                                                                                            className="h-auto min-h-8 whitespace-normal text-left"
-                                                                                            disabled={
-                                                                                                pending ||
-                                                                                                disabled
-                                                                                            }
-                                                                                            onClick={() =>
-                                                                                                void send(
-                                                                                                    choice,
-                                                                                                )
-                                                                                            }
-                                                                                        >
-                                                                                            {choice}
-                                                                                        </Button>
-                                                                                    ),
-                                                                                )}
-                                                                            </div>
-                                                                        )}
-                                                                        {sketchfabQuery && (
-                                                                            <div className="flex flex-wrap gap-2">
-                                                                                <Button
-                                                                                    type="button"
-                                                                                    variant="outline"
-                                                                                    size="sm"
-                                                                                    className="h-auto min-h-8 gap-1.5 whitespace-normal text-left"
-                                                                                    disabled={
-                                                                                        pending ||
-                                                                                        disabled
-                                                                                    }
-                                                                                    onClick={() =>
-                                                                                        openSketchfab(
-                                                                                            sketchfabQuery,
-                                                                                        )
-                                                                                    }
-                                                                                >
-                                                                                    <Box
-                                                                                        className="size-3.5 shrink-0"
-                                                                                        aria-hidden="true"
-                                                                                    />
-                                                                                    Tìm “
-                                                                                    {sketchfabQuery}
-                                                                                    ” trên Sketchfab
-                                                                                </Button>
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
-                                                                );
-                                                            })()}
-                                                        </MessageContent>
-                                                    </Message>
-                                                )}
-                                            </AssistantTurn>
-                                        </MessageScrollerItem>
-                                    );
-                                })}
-                            </MessageScrollerContent>
-                        </MessageScrollerViewport>
-                        <MessageScrollerButton aria-label="Đến tin nhắn mới nhất" />
-                    </MessageScroller>
-                </MessageScrollerProvider>
-            </div>
-            <div className="flex shrink-0 flex-col gap-2 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                <form
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        void send();
-                    }}
-                    className="flex flex-col gap-2"
-                >
-                    <Field>
-                        <FieldLabel htmlFor="ai-chat-input" className="sr-only">
-                            Yêu cầu cho trợ lý
-                        </FieldLabel>
-                        <div className="w-full min-w-0">
-                            <InputGroup className="has-[textarea:disabled]:bg-muted has-disabled:bg-surface has-[textarea:disabled]:opacity-[var(--opacity-disabled)] has-disabled:opacity-100">
-                                <div className="relative min-w-0 flex-1">
-                                    <ReferenceHighlights
-                                        input={session.input}
-                                        references={references}
-                                        mirrorRef={mirror}
-                                    />
-                                    <InputGroupTextarea
-                                        ref={composer}
-                                        id="ai-chat-input"
-                                        rows={2}
-                                        maxLength={1200}
-                                        value={session.input}
-                                        disabled={disabled || pending}
-                                        className="no-scrollbar relative max-h-40 min-h-20 overflow-y-auto [field-sizing:content] [scrollbar-gutter:stable] placeholder:text-muted-foreground placeholder:opacity-100"
-                                        placeholder={
-                                            targetRule
-                                                ? 'Sửa luồng hoặc hỏi cách hoạt động…'
-                                                : targetObject
-                                                  ? 'Sửa đối tượng hoặc hỏi thuộc tính…'
-                                                  : session.messages.length
-                                                    ? 'Chỉnh tiếp hoặc hỏi về đề xuất…'
-                                                    : surface === 'design'
-                                                      ? 'Yêu cầu chỉnh sửa, hỏi cách làm hoặc gõ @…'
-                                                      : 'Mô tả bố cục hoặc tương tác bạn muốn…'
-                                        }
-                                        aria-describedby="ai-chat-shortcuts"
-                                        onScroll={(event) => {
-                                            if (mirror.current)
-                                                mirror.current.scrollTop =
-                                                    event.currentTarget.scrollTop;
-                                        }}
-                                        onClick={() => {
-                                            const reference = referenceAtCaret();
-                                            if (reference) openPicker(reference);
-                                        }}
-                                        onChange={(event) => {
-                                            const { value, selectionStart } = event.currentTarget;
-                                            const next = editChatInput(
-                                                latestSession.current,
-                                                value,
-                                            );
-                                            update(next);
-                                            if (
-                                                value[selectionStart - 1] === '@' &&
-                                                (next.references?.length ?? 0) < 4
-                                            )
-                                                openPicker();
-                                        }}
-                                        onKeyDown={(event) => {
-                                            if (
-                                                event.key === 'Enter' &&
-                                                !event.shiftKey &&
-                                                !event.nativeEvent.isComposing &&
-                                                event.keyCode !== 229
-                                            ) {
-                                                event.preventDefault();
-                                                event.currentTarget.form?.requestSubmit();
-                                            }
-                                        }}
-                                    />
-                                </div>
-                                <InputGroupAddon align="inline-end" className="self-end pb-1.5">
-                                    {pending ? (
-                                        <InputGroupButton
-                                            size="icon-xs"
-                                            aria-label="Dừng phản hồi"
-                                            onClick={(event) => {
-                                                // The same button becomes submit after cancel; suppress this click's default action.
-                                                event.preventDefault();
-                                                cancel();
-                                            }}
-                                        >
-                                            <Square />
-                                        </InputGroupButton>
-                                    ) : (
-                                        <InputGroupButton
-                                            type="submit"
-                                            size="icon-xs"
-                                            variant="default"
-                                            aria-label="Gửi tin nhắn"
-                                            disabled={
-                                                disabled || missingTarget || !session.input.trim()
-                                            }
-                                        >
-                                            <ArrowUp />
-                                        </InputGroupButton>
-                                    )}
-                                </InputGroupAddon>
-                            </InputGroup>
-                        </div>
-                    </Field>
-                    <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
-                        <Popover
-                            open={pickerOpen}
-                            onOpenChange={(next) => {
-                                if (next) openPicker(referenceAtCaret());
-                                else {
-                                    setPickerOpen(false);
-                                    setPickerQuery('');
-                                    replacingReference.current = undefined;
-                                }
-                            }}
-                        >
-                            <PopoverTrigger asChild>
-                                <Button
-                                    variant="ghost"
-                                    size="xs"
-                                    className="gap-1 rounded-md px-2 font-normal text-muted-foreground hover:text-foreground [&_svg]:size-3.5"
-                                    aria-label="Chọn đối tượng hoặc âm thanh"
-                                    title="Tham chiếu đối tượng hoặc tài nguyên thư viện"
-                                    disabled={pending}
-                                >
-                                    <AtSign aria-hidden="true" />
-                                    <span>Tham chiếu</span>
-                                </Button>
-                            </PopoverTrigger>
-                            <PopoverContent
-                                side="top"
-                                align="start"
-                                sideOffset={pickerPosition.offset}
-                                collisionPadding={12}
-                                className="max-h-[min(24rem,var(--radix-popover-content-available-height))] max-w-[calc(100vw-2rem)] gap-0 overflow-hidden p-0"
-                                style={{ width: pickerPosition.width }}
-                                aria-label="Tham chiếu trên trang"
-                                onOpenAutoFocus={(event) => {
-                                    event.preventDefault();
-                                    pickerSearch.current?.focus();
-                                }}
-                                onCloseAutoFocus={(event) => {
-                                    event.preventDefault();
-                                    composer.current?.focus();
-                                    if (mentionCaret.current !== null) {
-                                        composer.current?.setSelectionRange(
-                                            mentionCaret.current,
-                                            mentionCaret.current,
-                                        );
-                                        mentionCaret.current = null;
-                                    }
-                                }}
-                            >
-                                <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-3 pb-2">
-                                    <h3 className="m-0 font-semibold text-sm">
-                                        {replacingReference.current
-                                            ? 'Đổi tham chiếu'
-                                            : 'Thêm tham chiếu'}
-                                    </h3>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        aria-label="Đóng chọn tham chiếu"
-                                        onClick={() => setPickerOpen(false)}
-                                    >
-                                        <X />
-                                    </Button>
-                                </div>
-                                <fieldset className="m-0 flex shrink-0 items-center gap-1 border-0 px-3 pb-2">
-                                    <legend className="sr-only">Nguồn tham chiếu</legend>
-                                    {(['page', 'library'] as const).map((source) => (
-                                        <Button
-                                            key={source}
-                                            variant={
-                                                pickerSource === source ? 'secondary' : 'ghost'
-                                            }
-                                            size="sm"
-                                            aria-pressed={pickerSource === source}
-                                            onClick={() => {
-                                                setPickerSource(source);
-                                                setActiveChoice(0);
-                                                pickerSearch.current?.focus();
-                                            }}
-                                        >
-                                            {source === 'page' ? 'Trên trang' : 'Thư viện'}
-                                        </Button>
-                                    ))}
-                                    {pickerSource === 'library' && (
-                                        <div className="ml-auto flex items-center gap-1">
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                className="gap-1.5"
-                                                onClick={() => {
-                                                    setPickerOpen(false);
-                                                    openSketchfab(pickerQuery);
-                                                }}
-                                            >
-                                                <Box className="size-3.5" aria-hidden="true" />
-                                                Sketchfab
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                className="gap-1.5"
-                                                onClick={() => {
-                                                    setPickerOpen(false);
-                                                    setNarrationOpen(true);
-                                                }}
-                                            >
-                                                <AudioLines
-                                                    className="size-3.5"
-                                                    aria-hidden="true"
-                                                />
-                                                Tạo lời đọc
-                                            </Button>
-                                        </div>
-                                    )}
-                                </fieldset>
-                                <div className="shrink-0 px-3 pb-2">
-                                    <InputGroup>
-                                        <InputGroupAddon>
-                                            <Search aria-hidden="true" />
-                                        </InputGroupAddon>
-                                        <InputGroupInput
-                                            ref={pickerSearch}
-                                            role="combobox"
-                                            aria-expanded={pickerOpen}
-                                            aria-autocomplete="list"
-                                            aria-controls={pickerListId}
-                                            aria-activedescendant={
-                                                highlightedChoice
-                                                    ? `${pickerListId}-${highlightedChoice.key}`
-                                                    : undefined
-                                            }
-                                            aria-label={
-                                                pickerSource === 'page'
-                                                    ? 'Tìm đối tượng hoặc âm thanh'
-                                                    : 'Tìm tài nguyên thư viện'
-                                            }
-                                            placeholder={
-                                                pickerSource === 'page'
-                                                    ? 'Tìm đối tượng, âm thanh…'
-                                                    : 'Tìm mô hình, ảnh, video, âm thanh…'
-                                            }
-                                            value={pickerQuery}
-                                            onChange={(event) => {
-                                                setPickerQuery(event.target.value);
-                                                setActiveChoice(0);
-                                            }}
-                                            onKeyDown={(event) => {
-                                                if (
-                                                    event.nativeEvent.isComposing ||
-                                                    event.keyCode === 229
-                                                )
-                                                    return;
-                                                if (event.key === 'Enter') {
-                                                    event.preventDefault();
-                                                    if (highlightedChoice)
-                                                        selectReference(highlightedChoice.key);
-                                                }
-                                                if (
-                                                    ['ArrowDown', 'ArrowUp'].includes(event.key) &&
-                                                    filteredChoices.length
-                                                ) {
-                                                    event.preventDefault();
-                                                    const offset =
-                                                        event.key === 'ArrowDown' ? 1 : -1;
-                                                    setActiveChoice(
-                                                        (activeChoice +
-                                                            offset +
-                                                            filteredChoices.length) %
-                                                            filteredChoices.length,
-                                                    );
-                                                    requestAnimationFrame(() =>
-                                                        pickerList.current
-                                                            ?.querySelector(
-                                                                '[aria-selected="true"]',
-                                                            )
-                                                            ?.scrollIntoView({
-                                                                block: 'nearest',
-                                                            }),
-                                                    );
-                                                }
-                                            }}
-                                        />
-                                        {pickerQuery && (
-                                            <InputGroupAddon align="inline-end">
-                                                <InputGroupButton
-                                                    aria-label="Xóa tìm kiếm"
-                                                    size="icon-xs"
-                                                    onClick={() => {
-                                                        setPickerQuery('');
-                                                        setActiveChoice(0);
-                                                        pickerSearch.current?.focus();
-                                                    }}
-                                                >
-                                                    <X />
-                                                </InputGroupButton>
-                                            </InputGroupAddon>
-                                        )}
-                                    </InputGroup>
-                                </div>
-                                <div
-                                    ref={pickerList}
-                                    id={pickerListId}
-                                    role="listbox"
-                                    aria-label={
-                                        pickerSource === 'page'
-                                            ? 'Đối tượng và âm thanh'
-                                            : 'Tài nguyên thư viện'
-                                    }
-                                    className="no-scrollbar min-h-0 overflow-y-auto overscroll-contain px-2 pb-2"
-                                >
-                                    {filteredChoices.map((choice, index) => {
-                                        const Icon = choice.icon;
-                                        const current =
-                                            replacingReference.current?.key === choice.key;
-                                        return (
-                                            <Button
-                                                key={choice.key}
-                                                id={`${pickerListId}-${choice.key}`}
-                                                role="option"
-                                                tabIndex={-1}
-                                                aria-selected={
-                                                    highlightedChoice?.key === choice.key
-                                                }
-                                                variant={
-                                                    highlightedChoice?.key === choice.key
-                                                        ? 'secondary'
-                                                        : 'ghost'
-                                                }
-                                                className="h-auto min-h-14 w-full justify-start gap-3 text-left"
-                                                onPointerMove={() => setActiveChoice(index)}
-                                                onMouseDown={(event) => event.preventDefault()}
-                                                onClick={() => selectReference(choice.key)}
-                                            >
-                                                <span
-                                                    aria-hidden="true"
-                                                    className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface ring-1 ring-border"
-                                                >
-                                                    {choice.thumbnail ? (
-                                                        <img
-                                                            src={choice.thumbnail}
-                                                            alt=""
-                                                            className="size-full object-contain p-1"
-                                                        />
-                                                    ) : (
-                                                        <Icon className="text-muted-foreground" />
-                                                    )}
-                                                </span>
-                                                <span className="min-w-0 flex-1">
-                                                    <span className="block truncate">
-                                                        {choice.label}
-                                                    </span>
-                                                    <span className="block truncate font-normal text-muted-foreground text-xs">
-                                                        {choice.description}
-                                                    </span>
-                                                </span>
-                                                {current && (
-                                                    <span className="flex shrink-0 items-center gap-1 text-muted-foreground text-xs">
-                                                        <Check />
-                                                        Đang chọn
-                                                    </span>
-                                                )}
-                                            </Button>
-                                        );
-                                    })}
-                                </div>
-                                {!filteredChoices.length && (
-                                    <Empty className="shrink-0 gap-2 px-5 py-6">
-                                        <EmptyHeader className="gap-1">
-                                            <EmptyTitle className="text-sm">
-                                                <p role="status">
-                                                    {pickerSource === 'library'
-                                                        ? library.isError
-                                                            ? 'Chưa tải được thư viện'
-                                                            : library.isFetching
-                                                              ? 'Đang tìm tài nguyên…'
-                                                              : 'Không tìm thấy tài nguyên'
-                                                        : sourceChoices.length
-                                                          ? 'Không tìm thấy kết quả'
-                                                          : 'Trang chưa có đối tượng hoặc âm thanh'}
-                                                </p>
-                                            </EmptyTitle>
-                                            <EmptyDescription className="text-xs">
-                                                {pickerSource === 'library'
-                                                    ? library.isError && (
-                                                          <Button
-                                                              size="sm"
-                                                              variant="outline"
-                                                              onClick={() => void library.refetch()}
-                                                          >
-                                                              Thử lại
-                                                          </Button>
-                                                      )
-                                                    : sourceChoices.length
-                                                      ? 'Thử tên khác hoặc tìm theo loại đối tượng.'
-                                                      : 'Thêm nội dung vào trang để chọn tham chiếu.'}
-                                            </EmptyDescription>
-                                        </EmptyHeader>
-                                    </Empty>
-                                )}
-                                {highlightedChoice?.url && (
-                                    <div className="shrink-0 px-3 pb-2">
-                                        {/* biome-ignore lint/a11y/useMediaCaption: Author-provided audio has no transcript in the asset metadata. */}
-                                        <audio
-                                            key={highlightedChoice.url}
-                                            controls
-                                            preload="none"
-                                            src={highlightedChoice.url}
-                                            className="h-8 w-full"
-                                            aria-label={`Nghe ${highlightedChoice.label}`}
-                                        />
-                                    </div>
-                                )}
-                            </PopoverContent>
-                        </Popover>
-                        {!targetRule && (
-                            <Button
-                                type="button"
-                                variant={visionEnabled ? 'secondary' : 'ghost'}
-                                size="xs"
-                                className={cn(
-                                    'shrink-0 gap-1 rounded-md px-2 font-normal hover:text-foreground [&_svg]:size-3.5',
-                                    visionEnabled ? 'text-foreground' : 'text-muted-foreground',
-                                )}
-                                aria-pressed={visionEnabled}
-                                aria-label="Kèm ảnh trang khi hỏi AI"
-                                title={
-                                    visionEnabled
-                                        ? 'Đang gửi kèm ảnh trang & bố cục 3D để AI nhìn và thiết kế chính xác hơn'
-                                        : 'Đang tắt gửi ảnh (nhanh hơn). Bật để AI nhìn ảnh trang & bố cục 3D'
-                                }
-                                disabled={pending}
-                                onClick={() => {
-                                    update({
-                                        ...session,
-                                        visionBySurface: {
-                                            ...session.visionBySurface,
-                                            [surface]: !visionEnabled,
-                                        },
-                                    });
-                                }}
-                            >
-                                {visionEnabled ? (
-                                    <Eye aria-hidden="true" />
-                                ) : (
-                                    <EyeOff aria-hidden="true" />
-                                )}
-                                <span className="max-[420px]:sr-only">Kèm ảnh</span>
-                            </Button>
-                        )}
-                        <Select
-                            value={
-                                session.targetRuleId
-                                    ? `rule:${session.targetRuleId}`
-                                    : session.targetObjectId
-                                      ? `object:${session.targetObjectId}`
-                                      : 'page'
-                            }
-                            disabled={pending}
-                            onValueChange={(value) => {
-                                update({
-                                    ...session,
-                                    targetRuleId: value.startsWith('rule:')
-                                        ? value.slice(5)
-                                        : undefined,
-                                    targetObjectId: value.startsWith('object:')
-                                        ? value.slice(7)
-                                        : undefined,
-                                });
-                                setPreview(null);
-                                setError('');
-                            }}
-                        >
-                            <SelectTrigger
-                                size="sm"
-                                aria-label="Phạm vi trao đổi"
-                                className="m-0 h-7 w-auto min-w-0 max-w-[min(42%,10.5rem)] gap-1.5 rounded-md border-transparent bg-muted px-2 py-1 text-xs [--control-height-sm:28px]"
-                                title={
-                                    targetObject
-                                        ? objectName(targetObject)
-                                        : targetRule?.name || 'Trang hiện tại'
-                                }
-                            >
-                                {targetRule ? (
-                                    <Workflow aria-hidden="true" />
-                                ) : targetObject ? (
-                                    <Box aria-hidden="true" />
-                                ) : (
-                                    <NotepadText aria-hidden="true" />
-                                )}
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent side="top" align="start" sideOffset={8} className="w-72">
-                                <SelectGroup>
-                                    <SelectItem value="page">Trang hiện tại</SelectItem>
-                                </SelectGroup>
-                                <SelectSeparator />
-                                <SelectGroup>
-                                    <SelectLabel>Chỉnh sửa luồng</SelectLabel>
-                                    {session.targetRuleId && !targetRule && (
-                                        <SelectItem value={`rule:${session.targetRuleId}`} disabled>
-                                            Luồng đã bị xóa
-                                        </SelectItem>
-                                    )}
-                                    {scene.interactions.length === 0 &&
-                                    !(session.targetRuleId && !targetRule) ? (
-                                        <p className="m-0 px-2 py-1.5 text-muted-foreground/80 text-xs">
-                                            Chưa có luồng tương tác nào
-                                        </p>
-                                    ) : (
-                                        scene.interactions.map((rule, index) => (
-                                            <SelectItem key={rule.id} value={`rule:${rule.id}`}>
-                                                {rule.name || `Luồng ${index + 1}`}
-                                            </SelectItem>
-                                        ))
-                                    )}
-                                </SelectGroup>
-                                <SelectSeparator />
-                                <SelectGroup>
-                                    <SelectLabel>Chỉnh đối tượng</SelectLabel>
-                                    {session.targetObjectId && !targetObject && (
-                                        <SelectItem
-                                            value={`object:${session.targetObjectId}`}
-                                            disabled
-                                        >
-                                            Đối tượng đã bị xóa
-                                        </SelectItem>
-                                    )}
-                                    {scene.objects.length === 0 &&
-                                    !(session.targetObjectId && !targetObject) ? (
-                                        <p className="m-0 px-2 py-1.5 text-muted-foreground/80 text-xs">
-                                            Chưa có đối tượng nào trên trang
-                                        </p>
-                                    ) : (
-                                        scene.objects.map((object, index) => (
-                                            <SelectItem
-                                                key={object.id}
-                                                value={`object:${object.id}`}
-                                                disabled={object.locked}
-                                            >
-                                                {choices[index]?.label ?? objectName(object)}
-                                                {object.locked ? ' (đã khóa)' : ''}
-                                            </SelectItem>
-                                        ))
-                                    )}
-                                </SelectGroup>
-                            </SelectContent>
-                        </Select>
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Button
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    className="ml-auto text-muted-foreground"
-                                    aria-label="Hướng dẫn nhập chat"
-                                >
-                                    <CircleHelp />
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top" align="end" sideOffset={8}>
-                                <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
-                                    <Kbd>Enter</Kbd>
-                                    <span>Gửi tin nhắn</span>
-                                    <Kbd>Shift + Enter</Kbd>
-                                    <span>Xuống dòng</span>
-                                    <Kbd>@</Kbd>
-                                    <span>Chọn từ trang hoặc thư viện</span>
-                                </div>
-                            </TooltipContent>
-                        </Tooltip>
-                        <span id="ai-chat-shortcuts" className="sr-only">
-                            Enter để gửi, Shift và Enter để xuống dòng. Gõ @ để chọn tham chiếu.
-                        </span>
-                    </div>
-                </form>
-            </div>
+            <AssistantTranscript
+                chatMessages={chatMessages}
+                showWelcome={!session.messages.length && !notice}
+                emptyTitle={emptyTitle}
+                emptyDescription={emptyDescription}
+                suggestions={suggestions}
+                pending={pending}
+                disabled={disabled}
+                pausedActivity={Boolean(preview)}
+                activityRef={activity}
+                freshReply={freshReply}
+                scene={scene}
+                variables={variables}
+                libraryAssets={libraryAssets}
+                assets={assets}
+                page={page}
+                widthMm={widthMm}
+                pageState={pageState}
+                proposalMessageId={proposalMessage?.id}
+                plan={plan}
+                editingProposal={editingProposal}
+                hasObjectEdits={hasObjectEdits}
+                hasPageEdits={hasPageEdits}
+                objectCount={objectCount}
+                ruleCount={ruleCount}
+                appliedMessage={appliedMessage}
+                appliedEdit={appliedEdit}
+                beforeRules={beforeRules}
+                stale={stale}
+                sameScope={sameScope}
+                applicationState={applicationState}
+                canUseProposal={canUseProposal}
+                legacyTarget={legacyTarget}
+                lastMessageId={last?.id}
+                onSelectSuggestion={handleSelectSuggestion}
+                onAcceptProposal={handleAcceptProposal}
+                onPreviewAsset={setPreviewAsset}
+                onSendChoice={handleSendChoice}
+                onOpenSketchfab={openSketchfab}
+            />
+            <AssistantComposer
+                ref={composerHandle}
+                open={open}
+                sessionKey={sessionKey}
+                surface={surface}
+                initialInput={initialDraft.input}
+                initialReferences={initialDraft.references}
+                hasMessages={session.messages.length > 0}
+                disabled={disabled}
+                pending={pending}
+                missingTarget={missingTarget}
+                visionEnabled={visionEnabled}
+                expanded={expanded}
+                targetRule={targetRule}
+                targetObject={targetObject}
+                targetRuleId={session.targetRuleId}
+                targetObjectId={session.targetObjectId}
+                objects={scene.objects}
+                rules={scene.interactions}
+                pageChoices={pageChoices}
+                rememberedLibraryAssets={rememberedLibraryAssets}
+                onDraftChange={handleDraftChange}
+                onLibraryData={handleLibraryData}
+                onSend={handleSendFromComposer}
+                onCancel={cancel}
+                onToggleVision={handleToggleVision}
+                onChangeScope={handleChangeScope}
+                onOpenSketchfab={openSketchfab}
+                onOpenNarration={handleOpenNarration}
+                onError={setError}
+            />
         </>
     );
     return (
@@ -2974,7 +3487,7 @@ function AssistantChat({
                         showCloseButton={false}
                         onOpenAutoFocus={(event) => {
                             event.preventDefault();
-                            composer.current?.focus();
+                            composerHandle.current?.focus();
                         }}
                         className="flex h-dvh max-h-dvh w-screen max-w-none flex-col overflow-hidden rounded-none p-0"
                     >
@@ -3117,13 +3630,14 @@ function AssistantChat({
                                               ? current.input
                                               : 'Chỉnh lại đề xuất vừa xem thử: ';
                                         if (promptPrefix !== current.input) {
-                                            update({
-                                                ...current,
+                                            composerHandle.current?.applyDraft({
                                                 input: promptPrefix.slice(0, 1200),
                                                 references: [],
                                             });
                                         }
-                                        requestAnimationFrame(() => composer.current?.focus());
+                                        requestAnimationFrame(() =>
+                                            composerHandle.current?.focus(),
+                                        );
                                     }}
                                 >
                                     <RotateCcw data-icon="inline-start" className="size-3.5" />
@@ -3168,16 +3682,14 @@ function AssistantChat({
                                     preview.feedbackError ||
                                     'Thiếu dữ liệu hoặc đối tượng khi chạy thử.';
                                 setPreview(null);
-                                const current = latestSession.current;
-                                update({
-                                    ...current,
+                                composerHandle.current?.applyDraft({
                                     input: `Khi chạy thử phát hiện lỗi: “${message}”. Hãy sửa lại đề xuất này cho hợp lệ.`.slice(
                                         0,
                                         1200,
                                     ),
                                     references: [],
                                 });
-                                requestAnimationFrame(() => composer.current?.focus());
+                                requestAnimationFrame(() => composerHandle.current?.focus());
                             }}
                         />
                     </DialogContent>
@@ -3259,32 +3771,20 @@ function AssistantChat({
                 onCreated={(asset) => {
                     const active = latestSession.current;
                     if (asset?.status === 'READY') {
-                        insertReference(
-                            {
-                                key: `asset:${asset.id}`,
-                                id: asset.id,
-                                mention: asset.name,
-                                kind: 'asset',
-                            },
-                            asset,
-                        );
-                    } else {
-                        if (asset) {
-                            update({
-                                ...active,
-                                libraryAssets: [
-                                    ...(active.libraryAssets ?? []).filter(
-                                        ({ id }) => id !== asset.id,
-                                    ),
-                                    asset,
-                                ].slice(-16),
-                            });
-                        }
-                        setError(
-                            'Lời đọc đang được xử lý. Mở @ → Thư viện sau ít giây để chọn lại.',
-                        );
+                        composerHandle.current?.insertAssetReference(asset);
+                        return;
                     }
-                    requestAnimationFrame(() => composer.current?.focus());
+                    if (asset) {
+                        update({
+                            ...active,
+                            libraryAssets: [
+                                ...(active.libraryAssets ?? []).filter(({ id }) => id !== asset.id),
+                                asset,
+                            ].slice(-16),
+                        });
+                    }
+                    setError('Lời đọc đang được xử lý. Mở @ → Thư viện sau ít giây để chọn lại.');
+                    requestAnimationFrame(() => composerHandle.current?.focus());
                 }}
             />
             <SketchfabImportModal
@@ -3293,7 +3793,7 @@ function AssistantChat({
                 initialQuery={sketchfabDialog.query}
                 onClose={() => {
                     setSketchfabDialog((current) => ({ ...current, open: false }));
-                    requestAnimationFrame(() => composer.current?.focus());
+                    requestAnimationFrame(() => composerHandle.current?.focus());
                 }}
                 onImportQueued={() => {
                     void queryClient.invalidateQueries({ queryKey: ['assistant-library'] });

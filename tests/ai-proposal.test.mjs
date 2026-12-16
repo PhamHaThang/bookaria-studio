@@ -177,6 +177,26 @@ test('chat sessions persist safely to sessionStorage and survive module reloads'
         assert.equal(restored.input, 'Bản nháp giữ lại');
         assert.equal(restored.messages.length, 1);
         assert.equal(restored.messages[0].content, 'Xin chào');
+
+        // Debounced writes update in-memory cache immediately and persist on flushChat.
+        mod2.saveChat(
+            sessionKey,
+            {
+                input: 'Đang gõ nhanh',
+                messages: restored.messages,
+            },
+            { debounceMs: 500 },
+        );
+        assert.equal(mod2.readChat(sessionKey).input, 'Đang gõ nhanh');
+        assert.equal(
+            JSON.parse(store.get(`bookaria:ai-chat:v1:${sessionKey}`)).input,
+            'Bản nháp giữ lại',
+        );
+        mod2.flushChat(sessionKey);
+        assert.equal(
+            JSON.parse(store.get(`bookaria:ai-chat:v1:${sessionKey}`)).input,
+            'Đang gõ nhanh',
+        );
     } finally {
         if (originalStorage === undefined) {
             delete globalThis.sessionStorage;

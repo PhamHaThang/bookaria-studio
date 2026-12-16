@@ -58,9 +58,22 @@ export function editChatInput(session: ChatSession, input: string): ChatSession 
 
 // shortcut: keep up to 50 conversations in memory and 30 in sessionStorage across refreshes.
 const sessions = new Map<string, ChatSession>();
+const pendingPersist = new Map<
+    string,
+    { timer: ReturnType<typeof setTimeout>; session: ChatSession }
+>();
 const STORAGE_PREFIX = 'bookaria:ai-chat:v1:';
 const STORAGE_INDEX_KEY = `${STORAGE_PREFIX}index`;
 const MAX_PERSISTED_SESSIONS = 30;
+let flushListenerRegistered = false;
+
+function registerFlushListener() {
+    if (flushListenerRegistered || typeof window === 'undefined') return;
+    flushListenerRegistered = true;
+    window.addEventListener('pagehide', () => {
+        flushChat();
+    });
+}
 
 function chatStorage(): Storage | undefined {
     try {
@@ -153,12 +166,48 @@ export function readChat(key: string): ChatSession {
     }
     return { messages: [], input: '' };
 }
-export function saveChat(key: string, session: ChatSession) {
+export function flushChat(key?: string) {
+    if (key !== undefined) {
+        const entry = pendingPersist.get(key);
+        if (!entry) return;
+        clearTimeout(entry.timer);
+        pendingPersist.delete(key);
+        writePersisted(key, entry.session);
+        return;
+    }
+    for (const [pendingKey, entry] of pendingPersist) {
+        clearTimeout(entry.timer);
+        pendingPersist.delete(pendingKey);
+        writePersisted(pendingKey, entry.session);
+    }
+}
+
+export function saveChat(key: string, session: ChatSession, options?: { debounceMs?: number }) {
     sessions.delete(key);
     sessions.set(key, session);
     if (sessions.size > 50) {
         const oldest = sessions.keys().next().value;
-        if (oldest) sessions.delete(oldest);
+        if (oldest) {
+            flushChat(oldest);
+            sessions.delete(oldest);
+        }
     }
-    writePersisted(key, session);
+    const debounceMs = options?.debounceMs ?? 0;
+    if (debounceMs <= 0) {
+        const existing = pendingPersist.get(key);
+        if (existing) {
+            clearTimeout(existing.timer);
+            pendingPersist.delete(key);
+        }
+        writePersisted(key, session);
+        return;
+    }
+    registerFlushListener();
+    const existing = pendingPersist.get(key);
+    if (existing) clearTimeout(existing.timer);
+    const timer = setTimeout(() => {
+        pendingPersist.delete(key);
+        writePersisted(key, session);
+    }, debounceMs);
+    pendingPersist.set(key, { timer, session });
 }
