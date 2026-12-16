@@ -170,13 +170,34 @@ test('chat sessions persist safely to sessionStorage and survive module reloads'
         const sessionKey = 'bookaria:workflow-draft:u1:p1';
         mod1.saveChat(sessionKey, {
             input: 'Bản nháp giữ lại',
-            messages: [{ id: 'm1', role: 'user', content: 'Xin chào' }],
+            messages: [
+                { id: 'm1', role: 'user', content: 'Xin chào' },
+                {
+                    id: 'm2',
+                    role: 'assistant',
+                    content: 'Scene có 1 mô hình.',
+                    trace: {
+                        roundTripMs: 420,
+                        scope: 'page',
+                        visionSent: true,
+                        canvasSnapshotBytes: 12000,
+                        historyCount: 0,
+                        staleHistoryCount: 0,
+                        objectCount: 1,
+                        objectNames: ['Rùa (model)'],
+                        interactionCount: 0,
+                        instruction: 'Hiện scene có gì',
+                    },
+                },
+            ],
         });
         const mod2 = await import(`../src/features/scene/model/ai-chat.ts?v=${Date.now()}-2`);
         const restored = mod2.readChat(sessionKey);
         assert.equal(restored.input, 'Bản nháp giữ lại');
-        assert.equal(restored.messages.length, 1);
+        assert.equal(restored.messages.length, 2);
         assert.equal(restored.messages[0].content, 'Xin chào');
+        assert.equal(restored.messages[1].trace.objectCount, 1);
+        assert.equal(restored.messages[1].trace.visionSent, true);
 
         // Debounced writes update in-memory cache immediately and persist on flushChat.
         mod2.saveChat(

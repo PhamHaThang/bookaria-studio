@@ -2,6 +2,20 @@ import type { InteractionAiResult } from '@/shared/contracts/api/interaction-ai.
 import type { Asset } from '@/shared/contracts/dto.schema';
 import type { AppliedAiPlan } from './ai-proposal';
 
+export type ChatMessageTrace = {
+    roundTripMs: number;
+    scope: 'page' | 'rule' | 'object';
+    visionSent: boolean;
+    canvasSnapshotBytes?: number;
+    historyCount: number;
+    staleHistoryCount: number;
+    objectCount: number;
+    objectNames: string[];
+    interactionCount: number;
+    instruction: string;
+    error?: string;
+};
+
 export type ChatMessage = {
     id: string;
     role: 'user' | 'assistant';
@@ -9,6 +23,7 @@ export type ChatMessage = {
     wireContent?: string;
     failed?: boolean;
     result?: InteractionAiResult;
+    trace?: ChatMessageTrace;
     snapshot?: string;
     targetRuleId?: string;
     targetObjectId?: string;

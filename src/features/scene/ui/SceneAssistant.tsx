@@ -4,10 +4,12 @@ import {
     AtSign,
     AudioLines,
     Box,
+    Bug,
     Check,
     ChevronDown,
     ChevronRight,
     CircleHelp,
+    Copy,
     Eye,
     EyeOff,
     Image,
@@ -139,6 +141,7 @@ import { useAuth } from '../../auth';
 import { createSceneApi } from '../api/scene-api';
 import {
     type ChatMessage,
+    type ChatMessageTrace,
     type ChatReference,
     type ChatSession,
     editChatInput,
@@ -895,7 +898,10 @@ export function SceneAssistant({
     onOpenChange,
     designLauncherHost,
     ...props
-}: Omit<ComponentProps<typeof AssistantChat>, 'open' | 'sessionKey' | 'onClose' | 'onReaction'> & {
+}: Omit<
+    ComponentProps<typeof AssistantChat>,
+    'open' | 'sessionKey' | 'canInspectAi' | 'onClose' | 'onReaction'
+> & {
     active?: boolean;
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -907,6 +913,7 @@ export function SceneAssistant({
         setReaction({ state, id: crypto.randomUUID() });
     }, []);
     const { user } = useAuth();
+    const canInspectAi = user?.role === 'ADMIN';
     const sessionKey = `bookaria:workflow-draft:${user?.id || 'local'}:${props.page.id}`;
     const inDesignFooter = surface === 'design' && designLauncherHost !== undefined;
     const button = (
@@ -940,6 +947,7 @@ export function SceneAssistant({
                 surface={surface}
                 open={active && open}
                 sessionKey={sessionKey}
+                canInspectAi={canInspectAi}
                 onReaction={reactToResult}
                 onClose={() => {
                     onOpenChange(false);
@@ -993,6 +1001,669 @@ type AssistantComposerHandle = {
     insertAssetReference: (asset: Asset) => void;
 };
 
+const AI_INSPECTOR_STORAGE_KEY = 'bookaria:ai-inspector:v1';
+
+function readInspectorEnabled(): boolean {
+    try {
+        return typeof localStorage !== 'undefined'
+            ? localStorage.getItem(AI_INSPECTOR_STORAGE_KEY) === '1'
+            : false;
+    } catch {
+        return false;
+    }
+}
+
+function writeInspectorEnabled(enabled: boolean) {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(AI_INSPECTOR_STORAGE_KEY, enabled ? '1' : '0');
+        }
+    } catch {
+        /* ignore unavailable storage */
+    }
+}
+
+function formatInspectorMs(ms: number): string {
+    if (!Number.isFinite(ms)) return '—';
+    return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(2)}s`;
+}
+
+function formatInspectorTokens(tokens: number): string {
+    return tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : String(tokens);
+}
+
+const INSPECTOR_STATUS_META: Record<
+    string,
+    { label: string; variant: 'success' | 'info' | 'warning' | 'danger' | 'neutral' }
+> = {
+    edit_plan: { label: 'edit_plan', variant: 'success' },
+    proposal: { label: 'proposal', variant: 'success' },
+    answer: { label: 'answer', variant: 'info' },
+    needs_clarification: { label: 'needs_clarification', variant: 'warning' },
+    unsupported: { label: 'unsupported', variant: 'danger' },
+    invalid: { label: 'invalid', variant: 'danger' },
+    error: { label: 'error', variant: 'danger' },
+};
+
+const SCOPE_LABELS: Record<ChatMessageTrace['scope'], string> = {
+    page: 'Trang hiện tại',
+    rule: 'Luồng đang chọn',
+    object: 'Đối tượng đang chọn',
+};
+
+type DebugSummary = {
+    turns: number;
+    repairs: number;
+    invalidOrErrors: number;
+    totalInputTokens: number;
+    totalOutputTokens: number;
+};
+
+function summarizeDebugResult(result: InteractionAiResult): {
+    badges: { label: string; variant: 'neutral' | 'info' | 'success' | 'warning' }[];
+    highlights: string[];
+    text?: string;
+} {
+    if (result.status === 'edit_plan') {
+        const { plan } = result;
+        const badges: { label: string; variant: 'neutral' | 'info' | 'success' | 'warning' }[] = [];
+        const highlights: string[] = [];
+        if (plan.objectAdds?.length) {
+            badges.push({ label: `+${plan.objectAdds.length} đối tượng`, variant: 'success' });
+            for (const item of plan.objectAdds.slice(0, 3)) {
+                highlights.push(`+ ${item.name}`);
+            }
+        }
+        if (plan.objectEdits?.length) {
+            badges.push({ label: `~${plan.objectEdits.length} sửa`, variant: 'info' });
+            for (const item of plan.objectEdits.slice(0, 3)) {
+                highlights.push(`~ ${item.name ?? item.objectId}`);
+            }
+        }
+        if (plan.rules.length) {
+            badges.push({ label: `${plan.rules.length} luồng`, variant: 'info' });
+            for (const item of plan.rules.slice(0, 3)) {
+                highlights.push(`${item.replaceId ? '↻' : '+'} ${item.rule.name}`);
+            }
+        }
+        if (plan.variables.length) {
+            badges.push({ label: `${plan.variables.length} biến`, variant: 'neutral' });
+        }
+        if (plan.pageSettings || plan.pageTitle !== undefined) {
+            badges.push({ label: 'Cài đặt trang', variant: 'neutral' });
+        }
+        const removedCount =
+            (plan.removeObjectIds?.length ?? 0) + (plan.removeRuleIds?.length ?? 0);
+        if (removedCount > 0) {
+            badges.push({ label: `−${removedCount} xóa`, variant: 'warning' });
+        }
+        return { badges, highlights };
+    }
+    if (result.status === 'proposal') {
+        return {
+            badges: [
+                { label: '1 luồng', variant: 'success' },
+                { label: `${result.rule.actions.length} bước`, variant: 'neutral' },
+            ],
+            highlights: [`+ ${result.rule.name}`],
+        };
+    }
+    const badges: { label: string; variant: 'neutral' | 'info' | 'success' | 'warning' }[] = [];
+    if ('choices' in result && result.choices?.length) {
+        badges.push({ label: `${result.choices.length} gợi ý`, variant: 'info' });
+    }
+    if ('choiceAssets' in result && result.choiceAssets?.length) {
+        badges.push({ label: `${result.choiceAssets.length} tài nguyên`, variant: 'info' });
+    }
+    if ('sketchfabQuery' in result && result.sketchfabQuery) {
+        badges.push({ label: `Sketchfab: ${result.sketchfabQuery}`, variant: 'neutral' });
+    }
+    return { badges, highlights: [], text: result.message };
+}
+
+const AssistantDebugPanel = memo(function AssistantDebugPanel({
+    turns,
+    selectedTurnId,
+    summary,
+    sceneObjectCount,
+    interactionCount,
+    visionEnabled,
+    surface,
+    copiedSession,
+    hideHeader,
+    onSelectTurn,
+    onCopySession,
+    onClose,
+}: {
+    turns: ChatMessage[];
+    selectedTurnId: string | undefined;
+    summary: DebugSummary;
+    sceneObjectCount: number;
+    interactionCount: number;
+    visionEnabled: boolean;
+    surface: 'design' | 'interactions';
+    copiedSession: boolean;
+    hideHeader?: boolean;
+    onSelectTurn: (id: string) => void;
+    onCopySession: () => void;
+    onClose: () => void;
+}) {
+    const [copiedKey, setCopiedKey] = useState<string | null>(null);
+    const [viewMode, setViewMode] = useState<'overview' | 'json'>('overview');
+    const [jsonScope, setJsonScope] = useState<'all' | 'request' | 'response'>('all');
+    const activeTurn =
+        (selectedTurnId ? turns.find((turn) => turn.id === selectedTurnId) : undefined) ??
+        turns.at(-1);
+    const result = activeTurn?.result;
+    const trace = activeTurn?.trace;
+    const usage = result?.usage;
+    const statusKey =
+        result?.status ?? (trace?.error || activeTurn?.id === 'notice' ? 'error' : '');
+    const statusMeta = INSPECTOR_STATUS_META[statusKey] ?? {
+        label: statusKey || 'info',
+        variant: 'neutral' as const,
+    };
+    const resultSummary = useMemo(() => (result ? summarizeDebugResult(result) : null), [result]);
+
+    const payloadJson = useMemo(() => {
+        if (!activeTurn) return '';
+        if (jsonScope === 'request') {
+            return trace ? JSON.stringify(trace, null, 2) : '// Không có request trace ở lượt này';
+        }
+        if (jsonScope === 'response') {
+            return result
+                ? JSON.stringify(result, null, 2)
+                : '// Không có response JSON ở lượt này';
+        }
+        return JSON.stringify(
+            {
+                ...(trace ? { request: trace } : {}),
+                ...(result ? { response: result } : {}),
+            },
+            null,
+            2,
+        );
+    }, [activeTurn, trace, result, jsonScope]);
+    const copyId = activeTurn ? `${activeTurn.id}:${jsonScope}` : '';
+    const copiedJson = Boolean(copyId && copiedKey === copyId);
+
+    async function copyPayload() {
+        if (!payloadJson || !copyId) return;
+        try {
+            await navigator.clipboard.writeText(payloadJson);
+            setCopiedKey(copyId);
+            window.setTimeout(
+                () => setCopiedKey((current) => (current === copyId ? null : current)),
+                1800,
+            );
+        } catch {
+            setCopiedKey(null);
+        }
+    }
+
+    const networkOverheadMs =
+        usage && trace ? Math.max(0, trace.roundTripMs - usage.latencyMs) : undefined;
+    const totalTokens =
+        usage && (usage.inputTokens !== null || usage.outputTokens !== null)
+            ? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0)
+            : null;
+    const visibleObjects = useMemo(() => {
+        if (!trace?.objectNames.length) return [];
+        const counts = new Map<string, number>();
+        return trace.objectNames.slice(0, 6).map((name) => {
+            const seen = (counts.get(name) ?? 0) + 1;
+            counts.set(name, seen);
+            return { key: `${name}#${seen}`, name };
+        });
+    }, [trace?.objectNames]);
+    const hiddenObjectCount = trace ? Math.max(0, trace.objectNames.length - 6) : 0;
+
+    return (
+        <section
+            className="flex min-h-0 flex-1 flex-col bg-muted/20 text-xs"
+            aria-label="Kiểm tra hoạt động AI"
+        >
+            {!hideHeader && (
+                <>
+                    <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 bg-surface px-3 py-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-foreground">
+                                <Bug className="size-3.5" aria-hidden="true" />
+                            </span>
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                    <p className="m-0 font-semibold text-foreground text-xs">
+                                        AI Debug
+                                    </p>
+                                    <span className="hidden truncate text-[11px] text-muted-foreground tabular-nums sm:inline">
+                                        {summary.turns} lượt ·{' '}
+                                        {formatInspectorTokens(
+                                            summary.totalInputTokens + summary.totalOutputTokens,
+                                        )}{' '}
+                                        tok
+                                        {summary.repairs > 0 ? ` · ${summary.repairs} sửa` : ''}
+                                        {summary.invalidOrErrors > 0
+                                            ? ` · ${summary.invalidOrErrors} lỗi`
+                                            : ''}
+                                    </span>
+                                </div>
+                                <p className="m-0 truncate text-[11px] text-muted-foreground tabular-nums">
+                                    Live: {sceneObjectCount} obj · {interactionCount} luồng ·{' '}
+                                    {visionEnabled ? 'Vision ON' : 'Vision OFF'} ·{' '}
+                                    {surface === 'design' ? 'Thiết kế' : 'Tương tác'}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                className="h-7 gap-1 px-2 text-[11px]"
+                                onClick={onCopySession}
+                            >
+                                {copiedSession ? (
+                                    <Check className="size-3 text-[var(--status-success-text)]" />
+                                ) : (
+                                    <Copy className="size-3" />
+                                )}
+                                {copiedSession ? 'Đã chép' : 'Chép trace'}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                title="Đóng tab AI Debug"
+                                aria-label="Đóng tab AI Debug"
+                                onClick={onClose}
+                            >
+                                <X />
+                            </Button>
+                        </div>
+                    </div>
+                    <Separator />
+                </>
+            )}
+
+            {hideHeader && (
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-border border-b bg-muted/35 px-3 py-1.5 text-[11px] text-muted-foreground tabular-nums">
+                    <span>
+                        {summary.turns} lượt ·{' '}
+                        {formatInspectorTokens(
+                            summary.totalInputTokens + summary.totalOutputTokens,
+                        )}{' '}
+                        tok · {sceneObjectCount} obj · {visionEnabled ? 'Vision ON' : 'OFF'}
+                    </span>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="h-6 gap-1 px-1.5 text-[11px]"
+                        onClick={onCopySession}
+                    >
+                        {copiedSession ? (
+                            <Check className="size-3 text-[var(--status-success-text)]" />
+                        ) : (
+                            <Copy className="size-3" />
+                        )}
+                        {copiedSession ? 'Đã chép' : 'Chép trace'}
+                    </Button>
+                </div>
+            )}
+
+            {turns.length > 0 && (
+                <div className="flex shrink-0 items-center justify-between gap-2 border-border border-b bg-surface/70 px-3 py-1.5">
+                    <div
+                        role="tablist"
+                        aria-label="Chọn lượt AI"
+                        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+                    >
+                        {turns.map((turn, index) => {
+                            const isSelected = turn.id === activeTurn?.id;
+                            const isErrorTurn =
+                                turn.id === 'notice' ||
+                                Boolean(turn.trace?.error) ||
+                                turn.result?.status === 'invalid' ||
+                                turn.result?.status === 'unsupported';
+                            return (
+                                <Button
+                                    key={turn.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={isSelected}
+                                    variant={isSelected ? 'secondary' : 'ghost'}
+                                    size="xs"
+                                    className={cn(
+                                        'h-6 shrink-0 gap-1 rounded-md px-2 text-[11px] tabular-nums',
+                                        isErrorTurn && !isSelected && 'text-danger-foreground',
+                                    )}
+                                    onClick={() => onSelectTurn(turn.id)}
+                                >
+                                    {turn.id === 'notice' ? 'Lỗi' : `#${index + 1}`}
+                                    {turn.result?.usage && (
+                                        <span className="text-[10px] text-muted-foreground">
+                                            {formatInspectorMs(turn.result.usage.latencyMs)}
+                                        </span>
+                                    )}
+                                </Button>
+                            );
+                        })}
+                    </div>
+                    <div
+                        role="tablist"
+                        aria-label="Chế độ xem lượt debug"
+                        className="flex shrink-0 items-center rounded-md border border-border bg-muted/50 p-0.5"
+                    >
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={viewMode === 'overview'}
+                            onClick={() => setViewMode('overview')}
+                            className={cn(
+                                'rounded px-2 py-0.5 font-medium text-[11px] transition-colors',
+                                viewMode === 'overview'
+                                    ? 'bg-surface text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground',
+                            )}
+                        >
+                            Chi tiết
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={viewMode === 'json'}
+                            onClick={() => setViewMode('json')}
+                            className={cn(
+                                'rounded px-2 py-0.5 font-medium text-[11px] transition-colors',
+                                viewMode === 'json'
+                                    ? 'bg-surface text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground',
+                            )}
+                        >
+                            JSON
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {activeTurn ? (
+                viewMode === 'overview' ? (
+                    <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            <div className="rounded-lg border border-border bg-surface p-2">
+                                <p className="m-0 text-[10px] text-muted-foreground uppercase tracking-wide">
+                                    Trạng thái
+                                </p>
+                                <div className="mt-1 flex flex-wrap items-center gap-1">
+                                    <Badge
+                                        variant={statusMeta.variant}
+                                        className="px-1.5 py-0 text-[10px]"
+                                    >
+                                        {statusMeta.label}
+                                    </Badge>
+                                    {usage && usage.attempts > 1 && (
+                                        <Badge
+                                            variant="warning"
+                                            className="px-1.5 py-0 text-[10px]"
+                                        >
+                                            {usage.attempts}x
+                                        </Badge>
+                                    )}
+                                </div>
+                                {result && (
+                                    <p className="mt-1 mb-0 text-[10px] text-muted-foreground tabular-nums">
+                                        rev {result.revision}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="rounded-lg border border-border bg-surface p-2">
+                                <p className="m-0 text-[10px] text-muted-foreground uppercase tracking-wide">
+                                    Model
+                                </p>
+                                <p
+                                    className="mt-1 mb-0 truncate font-medium text-[11px] text-foreground"
+                                    title={usage?.model ?? '—'}
+                                >
+                                    {usage?.model ?? '—'}
+                                </p>
+                                <p className="mt-1 mb-0 truncate text-[10px] text-muted-foreground">
+                                    {usage?.promptVersion ?? '—'}
+                                </p>
+                            </div>
+
+                            <div className="rounded-lg border border-border bg-surface p-2">
+                                <p className="m-0 text-[10px] text-muted-foreground uppercase tracking-wide">
+                                    Thời gian
+                                </p>
+                                <p className="mt-1 mb-0 font-medium text-[11px] text-foreground tabular-nums">
+                                    {formatInspectorMs(usage?.latencyMs ?? trace?.roundTripMs ?? 0)}
+                                </p>
+                                <p className="mt-1 mb-0 truncate text-[10px] text-muted-foreground tabular-nums">
+                                    {trace
+                                        ? networkOverheadMs !== undefined
+                                            ? `Net ${formatInspectorMs(trace.roundTripMs)} (+${formatInspectorMs(networkOverheadMs)})`
+                                            : `Net ${formatInspectorMs(trace.roundTripMs)}`
+                                        : '—'}
+                                </p>
+                            </div>
+
+                            <div className="rounded-lg border border-border bg-surface p-2">
+                                <p className="m-0 text-[10px] text-muted-foreground uppercase tracking-wide">
+                                    Token
+                                </p>
+                                <p className="mt-1 mb-0 font-medium text-[11px] text-foreground tabular-nums">
+                                    {usage &&
+                                    (usage.inputTokens !== null || usage.outputTokens !== null)
+                                        ? `${usage.inputTokens !== null ? formatInspectorTokens(usage.inputTokens) : '?'} → ${usage.outputTokens !== null ? formatInspectorTokens(usage.outputTokens) : '?'}`
+                                        : '—'}
+                                </p>
+                                <p className="mt-1 mb-0 text-[10px] text-muted-foreground tabular-nums">
+                                    {totalTokens !== null
+                                        ? `Tổng ${formatInspectorTokens(totalTokens)}`
+                                        : 'Không thống kê'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-2.5">
+                                <p className="m-0 font-semibold text-[11px] text-foreground">
+                                    Đầu vào gửi AI
+                                </p>
+                                {trace ? (
+                                    <>
+                                        <div className="rounded-md bg-muted/45 px-2 py-1.5">
+                                            <p className="m-0 text-[10px] text-muted-foreground">
+                                                Yêu cầu
+                                            </p>
+                                            <p
+                                                className="mt-0.5 mb-0 line-clamp-3 break-words text-[11px] text-foreground leading-snug"
+                                                title={trace.instruction}
+                                            >
+                                                {trace.instruction}
+                                            </p>
+                                        </div>
+                                        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-1 text-[11px]">
+                                            <dt className="text-muted-foreground">Phạm vi</dt>
+                                            <dd className="m-0 text-foreground">
+                                                {SCOPE_LABELS[trace.scope]}
+                                            </dd>
+
+                                            <dt className="text-muted-foreground">Vision</dt>
+                                            <dd className="m-0 text-foreground">
+                                                {trace.visionSent
+                                                    ? trace.canvasSnapshotBytes
+                                                        ? `Nền + 3D (${Math.round(trace.canvasSnapshotBytes / 1024)} KB)`
+                                                        : 'Chỉ ảnh nền'
+                                                    : 'Tắt'}
+                                            </dd>
+
+                                            <dt className="text-muted-foreground">History</dt>
+                                            <dd className="m-0 text-foreground tabular-nums">
+                                                {trace.historyCount} tin
+                                                {trace.staleHistoryCount > 0
+                                                    ? ` (${trace.staleHistoryCount} cũ)`
+                                                    : ''}
+                                            </dd>
+
+                                            <dt className="text-muted-foreground">Scene</dt>
+                                            <dd className="m-0 text-foreground tabular-nums">
+                                                {trace.objectCount} obj · {trace.interactionCount}{' '}
+                                                luồng
+                                            </dd>
+                                        </dl>
+                                        {visibleObjects.length > 0 && (
+                                            <div className="flex flex-wrap gap-1">
+                                                {visibleObjects.map((item) => (
+                                                    <span
+                                                        key={item.key}
+                                                        className="max-w-36 truncate rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground"
+                                                        title={item.name}
+                                                    >
+                                                        {item.name}
+                                                    </span>
+                                                ))}
+                                                {hiddenObjectCount > 0 && (
+                                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground tabular-nums">
+                                                        +{hiddenObjectCount}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
+                                    </>
+                                ) : (
+                                    <p className="m-0 text-[11px] text-muted-foreground">
+                                        Lượt cũ chưa ghi nhận request trace.
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-2.5">
+                                <p className="m-0 font-semibold text-[11px] text-foreground">
+                                    Kết quả AI trả về
+                                </p>
+                                {trace?.error && (
+                                    <div className="rounded-md border border-danger/30 bg-danger/10 px-2 py-1.5 text-[11px] text-danger-foreground">
+                                        {trace.error}
+                                    </div>
+                                )}
+                                {resultSummary ? (
+                                    <>
+                                        {resultSummary.badges.length > 0 && (
+                                            <div className="flex flex-wrap gap-1">
+                                                {resultSummary.badges.map((badge) => (
+                                                    <Badge
+                                                        key={badge.label}
+                                                        variant={badge.variant}
+                                                        className="px-1.5 py-0 text-[10px]"
+                                                    >
+                                                        {badge.label}
+                                                    </Badge>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {resultSummary.highlights.length > 0 && (
+                                            <ul className="m-0 list-none space-y-1 p-0 text-[11px] text-foreground">
+                                                {resultSummary.highlights.map((item) => (
+                                                    <li
+                                                        key={item}
+                                                        className="truncate"
+                                                        title={item}
+                                                    >
+                                                        {item}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                        {resultSummary.text && (
+                                            <p
+                                                className="m-0 line-clamp-5 break-words text-[11px] text-foreground leading-relaxed"
+                                                title={resultSummary.text}
+                                            >
+                                                {resultSummary.text}
+                                            </p>
+                                        )}
+                                    </>
+                                ) : (
+                                    !trace?.error && (
+                                        <p className="m-0 text-[11px] text-muted-foreground">
+                                            Không có response chi tiết.
+                                        </p>
+                                    )
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+                        <div className="flex shrink-0 items-center justify-between gap-2">
+                            <div
+                                role="tablist"
+                                aria-label="Lọc JSON"
+                                className="flex items-center gap-1 rounded-md border border-border bg-surface p-0.5"
+                            >
+                                {(
+                                    [
+                                        ['all', 'Tất cả'],
+                                        ['request', 'Request'],
+                                        ['response', 'Response'],
+                                    ] as const
+                                ).map(([key, label]) => (
+                                    <button
+                                        key={key}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={jsonScope === key}
+                                        onClick={() => setJsonScope(key)}
+                                        className={cn(
+                                            'rounded px-2 py-0.5 font-medium text-[11px] transition-colors',
+                                            jsonScope === key
+                                                ? 'bg-muted text-foreground'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                className="h-6 gap-1 px-2 text-[11px]"
+                                onClick={() => void copyPayload()}
+                            >
+                                {copiedJson ? (
+                                    <Check className="size-3 text-[var(--status-success-text)]" />
+                                ) : (
+                                    <Copy className="size-3" />
+                                )}
+                                {copiedJson ? 'Đã chép' : 'Chép JSON'}
+                            </Button>
+                        </div>
+                        <pre className="m-0 min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-surface p-2.5 font-sans text-[11px] text-foreground leading-relaxed">
+                            {payloadJson}
+                        </pre>
+                    </div>
+                )
+            ) : (
+                <div className="flex min-h-0 flex-1 items-center justify-center p-4 text-center">
+                    <div className="max-w-56 space-y-1.5">
+                        <p className="m-0 font-medium text-foreground text-xs">
+                            Chưa có lượt gọi AI nào
+                        </p>
+                        <p className="m-0 text-[11px] text-muted-foreground leading-relaxed">
+                            Gửi một yêu cầu cho Boki để xem model, token, prompt và JSON trả về tại
+                            đây.
+                        </p>
+                    </div>
+                </div>
+            )}
+        </section>
+    );
+});
+
 const AssistantTranscript = memo(function AssistantTranscript({
     chatMessages,
     showWelcome,
@@ -1027,6 +1698,9 @@ const AssistantTranscript = memo(function AssistantTranscript({
     canUseProposal,
     legacyTarget,
     lastMessageId,
+    debugOpen,
+    selectedDebugTurnId,
+    onInspectTurn,
     onSelectSuggestion,
     onAcceptProposal,
     onPreviewAsset,
@@ -1066,6 +1740,9 @@ const AssistantTranscript = memo(function AssistantTranscript({
     canUseProposal: boolean;
     legacyTarget: string | undefined;
     lastMessageId: string | undefined;
+    debugOpen: boolean;
+    selectedDebugTurnId: string | undefined;
+    onInspectTurn: (id: string) => void;
     onSelectSuggestion: (input: string, library?: boolean) => void;
     onAcceptProposal: (test: boolean) => void;
     onPreviewAsset: (asset: AiChoiceAsset) => void;
@@ -1518,6 +2195,63 @@ const AssistantTranscript = memo(function AssistantTranscript({
                                                                 </div>
                                                             );
                                                         })()}
+                                                        {debugOpen &&
+                                                            !isUser &&
+                                                            (message.result ||
+                                                                message.trace ||
+                                                                isNotice) &&
+                                                            (() => {
+                                                                const statusKey =
+                                                                    message.result?.status ??
+                                                                    (message.trace?.error ||
+                                                                    isNotice
+                                                                        ? 'error'
+                                                                        : '');
+                                                                const meta = INSPECTOR_STATUS_META[
+                                                                    statusKey
+                                                                ] ?? {
+                                                                    label: statusKey || 'info',
+                                                                    variant: 'neutral' as const,
+                                                                };
+                                                                const latency =
+                                                                    message.result?.usage
+                                                                        ?.latencyMs ??
+                                                                    message.trace?.roundTripMs;
+                                                                const selected =
+                                                                    selectedDebugTurnId ===
+                                                                    message.id;
+                                                                return (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            onInspectTurn(
+                                                                                message.id,
+                                                                            )
+                                                                        }
+                                                                        className={cn(
+                                                                            'inline-flex w-fit items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] transition-colors',
+                                                                            selected
+                                                                                ? 'border-foreground/30 bg-muted text-foreground'
+                                                                                : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground',
+                                                                        )}
+                                                                    >
+                                                                        <Badge
+                                                                            variant={meta.variant}
+                                                                            className="px-1 py-0 text-[9px]"
+                                                                        >
+                                                                            {meta.label}
+                                                                        </Badge>
+                                                                        {latency !== undefined && (
+                                                                            <span className="tabular-nums">
+                                                                                {formatInspectorMs(
+                                                                                    latency,
+                                                                                )}
+                                                                            </span>
+                                                                        )}
+                                                                        <span>Xem trace</span>
+                                                                    </button>
+                                                                );
+                                                            })()}
                                                     </MessageContent>
                                                 </Message>
                                             )}
@@ -2416,6 +3150,7 @@ function AssistantChat({
     disabled,
     open,
     sessionKey,
+    canInspectAi,
     getObjectBounds,
     captureCanvas,
     onClose,
@@ -2431,6 +3166,7 @@ function AssistantChat({
     disabled: boolean;
     open: boolean;
     sessionKey: string;
+    canInspectAi: boolean;
     getObjectBounds?: () => Record<string, [number, number, number]> | undefined;
     captureCanvas?: () => string | undefined;
     onClose: () => void;
@@ -2489,6 +3225,12 @@ function AssistantChat({
     const request = useRef<AbortController | null>(null);
     const pendingBefore = useRef<ChatSession | null>(null);
     const [expanded, setExpanded] = useState(false);
+    const [debugOpen, setDebugOpen] = useState(readInspectorEnabled);
+    const showDebug = canInspectAi && debugOpen;
+    const [lastErrorTrace, setLastErrorTrace] = useState<ChatMessageTrace>();
+    const [selectedDebugTurnId, setSelectedDebugTurnId] = useState<string>();
+    const [mobileTab, setMobileTab] = useState<'chat' | 'debug'>('chat');
+    const [copiedDebugSession, setCopiedDebugSession] = useState(false);
     const accepting = useRef(false);
     const composerHandle = useRef<AssistantComposerHandle>(null);
     const mobile = useIsMobile();
@@ -2739,9 +3481,17 @@ function AssistantChat({
             pending
                 ? [...session.messages, { id: 'pending', role: 'assistant', content: '' }]
                 : notice
-                  ? [...session.messages, { id: 'notice', role: 'assistant', content: notice }]
+                  ? [
+                        ...session.messages,
+                        {
+                            id: 'notice',
+                            role: 'assistant',
+                            content: notice,
+                            ...(lastErrorTrace ? { trace: lastErrorTrace } : {}),
+                        },
+                    ]
                   : session.messages,
-        [pending, notice, session.messages],
+        [pending, notice, session.messages, lastErrorTrace],
     );
     const sameScope =
         proposalMessage?.targetRuleId === session.targetRuleId &&
@@ -2875,13 +3625,40 @@ function AssistantChat({
             targetObjectId: before.targetObjectId,
         };
         update({ ...before, messages: [...history, userMessage] });
-        try {
-            const sendVision = isVisionEnabled(
-                before.targetRuleId,
-                before.visionBySurface,
-                surface,
+        const startedAt = performance.now();
+        const sendVision = isVisionEnabled(before.targetRuleId, before.visionBySurface, surface);
+        const canvasSnapshot = sendVision ? captureCanvas?.() : undefined;
+        let staleHistoryCount = 0;
+        const requestHistory = history.slice(-20).map((message) => {
+            const raw = message.wireContent ?? message.content;
+            const isStaleAssistant = Boolean(
+                message.role === 'assistant' && message.snapshot && message.snapshot !== signature,
             );
-            const canvasSnapshot = sendVision ? captureCanvas?.() : undefined;
+            if (isStaleAssistant) staleHistoryCount++;
+            return {
+                role: message.role,
+                content: isStaleAssistant
+                    ? `[Ngữ cảnh cũ trước khi trang thay đổi]\n${raw}`.slice(0, 2000)
+                    : raw.slice(0, 2000),
+            };
+        });
+        const traceBase: Omit<ChatMessageTrace, 'roundTripMs' | 'error'> | undefined = canInspectAi
+            ? {
+                  scope: before.targetRuleId ? 'rule' : before.targetObjectId ? 'object' : 'page',
+                  visionSent: sendVision,
+                  ...(canvasSnapshot ? { canvasSnapshotBytes: canvasSnapshot.length } : {}),
+                  historyCount: requestHistory.length,
+                  staleHistoryCount,
+                  objectCount: scene.objects.length,
+                  objectNames: scene.objects
+                      .slice(0, 20)
+                      .map((object) => `${object.name || object.type} (${object.type})`),
+                  interactionCount: scene.interactions.length,
+                  instruction: wireContent,
+              }
+            : undefined;
+        setLastErrorTrace(undefined);
+        try {
             const result = await api.propose(
                 page.id,
                 {
@@ -2892,21 +3669,7 @@ function AssistantChat({
                         .filter(([, asset]) => asset.type === 'AUDIO')
                         .map(([id]) => id)
                         .slice(0, 60),
-                    history: history.slice(-20).map((message) => {
-                        const raw = message.wireContent ?? message.content;
-                        return {
-                            role: message.role,
-                            content:
-                                message.role === 'assistant' &&
-                                message.snapshot &&
-                                message.snapshot !== signature
-                                    ? `[Ngữ cảnh cũ trước khi trang thay đổi]\n${raw}`.slice(
-                                          0,
-                                          2000,
-                                      )
-                                    : raw.slice(0, 2000),
-                        };
-                    }),
+                    history: requestHistory,
                     editor: {
                         variables,
                         currentPlan,
@@ -2968,6 +3731,7 @@ function AssistantChat({
             if (controller.signal.aborted) return;
             const replyId = crypto.randomUUID();
             setFreshReply(replyId);
+            setSelectedDebugTurnId(replyId);
             onReaction('success');
             const content =
                 result.status === 'proposal' || result.status === 'edit_plan'
@@ -2976,6 +3740,12 @@ function AssistantChat({
                         : 'Bạn có thể xem thử đề xuất hoặc nhắn tiếp để chỉnh lại.'
                     : result.message;
             const assistantWire = summarizePlanForHistory(result, scene.objects);
+            const trace: ChatMessageTrace | undefined = traceBase
+                ? {
+                      ...traceBase,
+                      roundTripMs: Math.round(performance.now() - startedAt),
+                  }
+                : undefined;
             const cleared: ChatSession = {
                 ...before,
                 input: '',
@@ -2989,6 +3759,7 @@ function AssistantChat({
                         content,
                         ...(assistantWire ? { wireContent: assistantWire } : {}),
                         result,
+                        ...(trace ? { trace } : {}),
                         snapshot: signature,
                         targetRuleId: before.targetRuleId,
                         targetObjectId: before.targetObjectId,
@@ -3005,10 +3776,21 @@ function AssistantChat({
                 if (controller.signal.aborted) return;
             }
             if (controller.signal.aborted) return;
+            const messageText = errorMessage(cause);
+            setLastErrorTrace(
+                traceBase
+                    ? {
+                          ...traceBase,
+                          roundTripMs: Math.round(performance.now() - startedAt),
+                          error: messageText,
+                      }
+                    : undefined,
+            );
             // Keep the sent bubble on failure; resending the unchanged instruction reuses its ID.
             update({ ...retry, messages: [...history, { ...userMessage, failed: true }] });
             setFreshReply('notice');
-            setError(errorMessage(cause));
+            setSelectedDebugTurnId('notice');
+            setError(messageText);
             onReaction('error');
         } finally {
             if (
@@ -3169,6 +3951,7 @@ function AssistantChat({
         setPreview(null);
         setPreviewAsset(null);
         setConfirmRemoval(undefined);
+        setLastErrorTrace(undefined);
         setError('');
         update({ messages: [], input: '' });
         composerHandle.current?.syncDraft({ input: '', references: [] });
@@ -3341,6 +4124,108 @@ function AssistantChat({
         [update],
     );
     const handleOpenNarration = useCallback(() => setNarrationOpen(true), []);
+    const debugSummary = useMemo<DebugSummary | null>(() => {
+        if (!showDebug) return null;
+        let turns = 0;
+        let repairs = 0;
+        let invalidOrErrors = 0;
+        let totalInputTokens = 0;
+        let totalOutputTokens = 0;
+        for (const message of session.messages) {
+            if (message.role === 'assistant' && message.result) {
+                turns++;
+                if (message.result.usage.attempts > 1) repairs++;
+                if (
+                    message.result.status === 'invalid' ||
+                    message.result.status === 'unsupported'
+                ) {
+                    invalidOrErrors++;
+                }
+                totalInputTokens += message.result.usage.inputTokens ?? 0;
+                totalOutputTokens += message.result.usage.outputTokens ?? 0;
+            }
+            if (message.role === 'user' && message.failed) invalidOrErrors++;
+        }
+        return { turns, repairs, invalidOrErrors, totalInputTokens, totalOutputTokens };
+    }, [showDebug, session.messages]);
+    const debugTurns = useMemo(
+        () =>
+            showDebug
+                ? chatMessages.filter(
+                      (message) =>
+                          message.role === 'assistant' &&
+                          Boolean(message.result || message.trace || message.id === 'notice'),
+                  )
+                : [],
+        [showDebug, chatMessages],
+    );
+    const activeDebugTurnId = useMemo(() => {
+        if (!showDebug || !debugTurns.length) return undefined;
+        if (selectedDebugTurnId && debugTurns.some((turn) => turn.id === selectedDebugTurnId)) {
+            return selectedDebugTurnId;
+        }
+        return debugTurns.at(-1)?.id;
+    }, [showDebug, debugTurns, selectedDebugTurnId]);
+    const handleToggleDebug = useCallback(() => {
+        setDebugOpen((prev) => {
+            const next = !prev;
+            writeInspectorEnabled(next);
+            if (!next) setMobileTab('chat');
+            return next;
+        });
+    }, []);
+    const handleCloseDebug = useCallback(() => {
+        setDebugOpen(false);
+        writeInspectorEnabled(false);
+        setMobileTab('chat');
+    }, []);
+    const handleInspectTurn = useCallback(
+        (id: string) => {
+            setSelectedDebugTurnId(id);
+            if (mobile) setMobileTab('debug');
+        },
+        [mobile],
+    );
+    const handleCopyDebugSession = useCallback(async () => {
+        const snapshot = {
+            pageId: page.id,
+            revision: page.revision,
+            surface,
+            visionEnabled,
+            sceneObjects: scene.objects.map((object) => ({
+                id: object.id,
+                name: object.name,
+                type: object.type,
+                visible: object.visible,
+            })),
+            interactionCount: scene.interactions.length,
+            turns: session.messages.map((message) => ({
+                id: message.id,
+                role: message.role,
+                content: message.content,
+                failed: message.failed,
+                trace: message.trace,
+                result: message.result,
+            })),
+            ...(lastErrorTrace ? { lastErrorTrace } : {}),
+        };
+        try {
+            await navigator.clipboard.writeText(JSON.stringify(snapshot, null, 2));
+            setCopiedDebugSession(true);
+            window.setTimeout(() => setCopiedDebugSession(false), 1800);
+        } catch {
+            setCopiedDebugSession(false);
+        }
+    }, [
+        page.id,
+        page.revision,
+        surface,
+        visionEnabled,
+        scene.objects,
+        scene.interactions.length,
+        session.messages,
+        lastErrorTrace,
+    ]);
     if (!open) return null;
     const emptyTitle = targetRule
         ? 'Cần hỗ trợ gì với luồng này?'
@@ -3368,6 +4253,18 @@ function AssistantChat({
                         {surface === 'design' ? 'Thiết kế trang' : 'Tương tác'}
                     </p>
                 </div>
+                {canInspectAi && (
+                    <Button
+                        variant={showDebug ? 'secondary' : 'ghost'}
+                        size="icon-xs"
+                        title="Kiểm tra hoạt động AI (Debug)"
+                        aria-label="Kiểm tra hoạt động AI (Debug)"
+                        aria-pressed={showDebug}
+                        onClick={handleToggleDebug}
+                    >
+                        <Bug />
+                    </Button>
+                )}
                 <Button
                     variant="ghost"
                     size="icon-xs"
@@ -3401,77 +4298,141 @@ function AssistantChat({
                 </Button>
             </header>
             <Separator />
-            <AssistantTranscript
-                chatMessages={chatMessages}
-                showWelcome={!session.messages.length && !notice}
-                emptyTitle={emptyTitle}
-                emptyDescription={emptyDescription}
-                suggestions={suggestions}
-                pending={pending}
-                disabled={disabled}
-                pausedActivity={Boolean(preview)}
-                activityRef={activity}
-                freshReply={freshReply}
-                scene={scene}
-                variables={variables}
-                libraryAssets={libraryAssets}
-                assets={assets}
-                page={page}
-                widthMm={widthMm}
-                pageState={pageState}
-                proposalMessageId={proposalMessage?.id}
-                plan={plan}
-                editingProposal={editingProposal}
-                hasObjectEdits={hasObjectEdits}
-                hasPageEdits={hasPageEdits}
-                objectCount={objectCount}
-                ruleCount={ruleCount}
-                appliedMessage={appliedMessage}
-                appliedEdit={appliedEdit}
-                beforeRules={beforeRules}
-                stale={stale}
-                sameScope={sameScope}
-                applicationState={applicationState}
-                canUseProposal={canUseProposal}
-                legacyTarget={legacyTarget}
-                lastMessageId={last?.id}
-                onSelectSuggestion={handleSelectSuggestion}
-                onAcceptProposal={handleAcceptProposal}
-                onPreviewAsset={setPreviewAsset}
-                onSendChoice={handleSendChoice}
-                onOpenSketchfab={openSketchfab}
-            />
-            <AssistantComposer
-                ref={composerHandle}
-                open={open}
-                sessionKey={sessionKey}
-                surface={surface}
-                initialInput={initialDraft.input}
-                initialReferences={initialDraft.references}
-                hasMessages={session.messages.length > 0}
-                disabled={disabled}
-                pending={pending}
-                missingTarget={missingTarget}
-                visionEnabled={visionEnabled}
-                expanded={expanded}
-                targetRule={targetRule}
-                targetObject={targetObject}
-                targetRuleId={session.targetRuleId}
-                targetObjectId={session.targetObjectId}
-                objects={scene.objects}
-                rules={scene.interactions}
-                pageChoices={pageChoices}
-                rememberedLibraryAssets={rememberedLibraryAssets}
-                onDraftChange={handleDraftChange}
-                onLibraryData={handleLibraryData}
-                onSend={handleSendFromComposer}
-                onCancel={cancel}
-                onToggleVision={handleToggleVision}
-                onChangeScope={handleChangeScope}
-                onOpenSketchfab={openSketchfab}
-                onOpenNarration={handleOpenNarration}
-                onError={setError}
-            />
+            {mobile && showDebug && (
+                <div
+                    role="tablist"
+                    aria-label="Chế độ xem Trợ lý"
+                    className="grid shrink-0 grid-cols-2 border-border border-b bg-muted/30 p-1"
+                >
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={mobileTab === 'chat'}
+                        onClick={() => setMobileTab('chat')}
+                        className={cn(
+                            'rounded-md py-1.5 font-medium text-xs transition-colors',
+                            mobileTab === 'chat'
+                                ? 'bg-surface text-foreground shadow-xs'
+                                : 'text-muted-foreground',
+                        )}
+                    >
+                        Trò chuyện
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={mobileTab === 'debug'}
+                        onClick={() => setMobileTab('debug')}
+                        className={cn(
+                            'flex items-center justify-center gap-1.5 rounded-md py-1.5 font-medium text-xs transition-colors',
+                            mobileTab === 'debug'
+                                ? 'bg-surface text-foreground shadow-xs'
+                                : 'text-muted-foreground',
+                        )}
+                    >
+                        <Bug className="size-3.5" aria-hidden="true" />
+                        AI Debug
+                        {debugTurns.length > 0 && (
+                            <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground tabular-nums">
+                                {debugTurns.length}
+                            </span>
+                        )}
+                    </button>
+                </div>
+            )}
+            {mobile && showDebug && mobileTab === 'debug' && debugSummary ? (
+                <AssistantDebugPanel
+                    turns={debugTurns}
+                    selectedTurnId={activeDebugTurnId}
+                    summary={debugSummary}
+                    sceneObjectCount={scene.objects.length}
+                    interactionCount={scene.interactions.length}
+                    visionEnabled={visionEnabled}
+                    surface={surface}
+                    copiedSession={copiedDebugSession}
+                    hideHeader
+                    onSelectTurn={setSelectedDebugTurnId}
+                    onCopySession={() => void handleCopyDebugSession()}
+                    onClose={handleCloseDebug}
+                />
+            ) : (
+                <>
+                    <AssistantTranscript
+                        chatMessages={chatMessages}
+                        showWelcome={!session.messages.length && !notice}
+                        emptyTitle={emptyTitle}
+                        emptyDescription={emptyDescription}
+                        suggestions={suggestions}
+                        pending={pending}
+                        disabled={disabled}
+                        pausedActivity={Boolean(preview)}
+                        activityRef={activity}
+                        freshReply={freshReply}
+                        scene={scene}
+                        variables={variables}
+                        libraryAssets={libraryAssets}
+                        assets={assets}
+                        page={page}
+                        widthMm={widthMm}
+                        pageState={pageState}
+                        proposalMessageId={proposalMessage?.id}
+                        plan={plan}
+                        editingProposal={editingProposal}
+                        hasObjectEdits={hasObjectEdits}
+                        hasPageEdits={hasPageEdits}
+                        objectCount={objectCount}
+                        ruleCount={ruleCount}
+                        appliedMessage={appliedMessage}
+                        appliedEdit={appliedEdit}
+                        beforeRules={beforeRules}
+                        stale={stale}
+                        sameScope={sameScope}
+                        applicationState={applicationState}
+                        canUseProposal={canUseProposal}
+                        legacyTarget={legacyTarget}
+                        lastMessageId={last?.id}
+                        debugOpen={showDebug}
+                        selectedDebugTurnId={activeDebugTurnId}
+                        onInspectTurn={handleInspectTurn}
+                        onSelectSuggestion={handleSelectSuggestion}
+                        onAcceptProposal={handleAcceptProposal}
+                        onPreviewAsset={setPreviewAsset}
+                        onSendChoice={handleSendChoice}
+                        onOpenSketchfab={openSketchfab}
+                    />
+                    <AssistantComposer
+                        ref={composerHandle}
+                        open={open}
+                        sessionKey={sessionKey}
+                        surface={surface}
+                        initialInput={initialDraft.input}
+                        initialReferences={initialDraft.references}
+                        hasMessages={session.messages.length > 0}
+                        disabled={disabled}
+                        pending={pending}
+                        missingTarget={missingTarget}
+                        visionEnabled={visionEnabled}
+                        expanded={expanded}
+                        targetRule={targetRule}
+                        targetObject={targetObject}
+                        targetRuleId={session.targetRuleId}
+                        targetObjectId={session.targetObjectId}
+                        objects={scene.objects}
+                        rules={scene.interactions}
+                        pageChoices={pageChoices}
+                        rememberedLibraryAssets={rememberedLibraryAssets}
+                        onDraftChange={handleDraftChange}
+                        onLibraryData={handleLibraryData}
+                        onSend={handleSendFromComposer}
+                        onCancel={cancel}
+                        onToggleVision={handleToggleVision}
+                        onChangeScope={handleChangeScope}
+                        onOpenSketchfab={openSketchfab}
+                        onOpenNarration={handleOpenNarration}
+                        onError={setError}
+                    />
+                </>
+            )}
         </>
     );
     return (
@@ -3502,10 +4463,15 @@ function AssistantChat({
                 <aside
                     aria-label="Trợ lý Boki"
                     className={cn(
-                        'pointer-events-auto absolute right-(--assistant-edge) bottom-(--assistant-panel-bottom) flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-xl [--assistant-height:calc(100%_-_var(--assistant-panel-bottom)_-_1rem)]',
+                        'pointer-events-auto absolute right-(--assistant-edge) bottom-(--assistant-panel-bottom) flex min-h-0 overflow-hidden rounded-xl border border-border bg-surface shadow-xl [--assistant-height:calc(100%_-_var(--assistant-panel-bottom)_-_1rem)]',
+                        showDebug ? 'flex-row' : 'flex-col',
                         expanded
-                            ? 'h-(--assistant-height) w-[min(680px,calc(100%-2rem))]'
-                            : 'h-[min(620px,var(--assistant-height))] w-[min(400px,calc(100%-2rem))]',
+                            ? showDebug
+                                ? 'h-(--assistant-height) w-[min(1140px,calc(100%-2rem))]'
+                                : 'h-(--assistant-height) w-[min(680px,calc(100%-2rem))]'
+                            : showDebug
+                              ? 'h-(--assistant-height) w-[min(920px,calc(100%-2rem))]'
+                              : 'h-[min(620px,var(--assistant-height))] w-[min(400px,calc(100%-2rem))]',
                         expanded &&
                             surface === 'design' &&
                             '[--assistant-panel-bottom:var(--scene-assistant-wide-panel-bottom,12rem)]',
@@ -3520,7 +4486,24 @@ function AssistantChat({
                         }
                     }}
                 >
-                    {body}
+                    {showDebug && debugSummary && (
+                        <div className="flex min-h-0 w-[min(540px,56%)] shrink-0 flex-col border-border border-r">
+                            <AssistantDebugPanel
+                                turns={debugTurns}
+                                selectedTurnId={activeDebugTurnId}
+                                summary={debugSummary}
+                                sceneObjectCount={scene.objects.length}
+                                interactionCount={scene.interactions.length}
+                                visionEnabled={visionEnabled}
+                                surface={surface}
+                                copiedSession={copiedDebugSession}
+                                onSelectTurn={setSelectedDebugTurnId}
+                                onCopySession={() => void handleCopyDebugSession()}
+                                onClose={handleCloseDebug}
+                            />
+                        </div>
+                    )}
+                    <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
                 </aside>
             )}
             <AlertDialog
