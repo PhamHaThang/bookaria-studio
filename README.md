@@ -1,75 +1,90 @@
-# React + TypeScript + Vite
+# Bookaria Studio
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Ứng dụng web biên soạn sách tương tác 3D/AR, quản lý tài nguyên, thiết lập luồng tương tác và xuất bản sách của hệ thống Bookaria.
 
-Currently, two official plugins are available:
+## Yêu cầu
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js `>= 22.13.0`
+- pnpm `10.34.6` (đồng bộ theo `packageManager` trong `package.json`)
+- `bookaria-backend` đang chạy ở cổng `4000`
+- `bookaria-viewer` đang chạy ở `https://viewer.localhost:5174` khi dùng tính năng xem trước nhúng
 
-## React Compiler
+## Cài đặt và chạy cục bộ
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```powershell
+pnpm install --frozen-lockfile
+Copy-Item .env.example .env
+pnpm dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Chỉ sao chép `.env.example` khi chưa có `.env`. Mặc định Studio chạy tại `http://localhost:5173`. Lệnh `pnpm dev` và `pnpm build` tự động chạy `scripts/sync-pdf-assets.mjs` để chuẩn bị tài nguyên cho PDF.js.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Biến môi trường
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Các biến trong `.env.example`:
 
+| Biến | Mặc định | Mục đích |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | Trống | URL API khi build triển khai; để trống khi dev để đi qua Vite proxy `/api` |
+| `VITE_GOOGLE_CLIENT_ID` | Trống | Client ID cho đăng nhập Google OAuth (nếu bật) |
+| `VITE_API_PROXY_TARGET` | `http://localhost:4000` | Địa chỉ backend cho Vite dev proxy |
+| `VITE_VIEWER_ORIGIN` | `https://viewer.localhost:5174` | Origin của Bookaria Viewer dùng cho xem trước và tạo liên kết đọc/QR |
+
+Không lưu khóa bí mật trong các biến `VITE_*` vì giá trị được nhúng vào bundle trình duyệt khi build.
+
+## Chức năng chính
+
+- Quản lý sách, nhập trang từ tệp PDF hoặc ảnh, cấu hình khổ trang và xuất bản liên kết đọc/PDF kèm mã QR.
+- Biên soạn cảnh 3D trên từng trang: đặt mô hình GLB, văn bản 2D/3D/hội thoại, ảnh, video, âm thanh và hotspot.
+- Thiết kế luồng tương tác trực quan bằng node-graph (`@xyflow/react`), biến trạng thái và chạy thử trực tiếp.
+- Trợ lý AI Boki hỗ trợ biên soạn cảnh và luồng tương tác từ mô tả tiếng Việt (có chế độ AI Debug dành riêng cho `ADMIN`).
+- Kho tài nguyên cá nhân và dùng chung: tải lên/tối ưu mô hình 3D, tạo mô hình 3D từ ảnh, tạo giọng đọc tiếng Việt (ZeroTTS) và nhập từ Sketchfab.
+- Kiểm tra và đánh giá khả năng nhận diện ảnh AR cho từng trang, cùng khu vực quản trị hệ thống (`ADMIN`).
+
+## Kiểm tra và build
+
+```powershell
+pnpm check
+pnpm test
+pnpm build
 ```
+
+- `pnpm check`: chạy Biome (`biome check .`) và kiểm tra kiểu TypeScript (`tsc -b`).
+- `pnpm test`: chạy unit test trong `tests/`.
+- `pnpm build`: đồng bộ tài nguyên PDF.js, kiểm tra TypeScript và tạo bundle production trong `dist/`.
+- Kiểm thử giao diện Playwright: `pnpm test:interaction-ui` và `pnpm test:online`.
+
+## Đồng bộ hợp đồng và preview runtime
+
+Không chỉnh tay các tệp đồng bộ từ backend hoặc Viewer:
+
+```powershell
+pnpm contract:sync     # Đồng bộ schema hợp đồng từ bookaria-backend
+pnpm contract:check    # So sánh schema với bookaria-backend
+pnpm contract:verify   # Kiểm tra snapshot và phiên bản Zod cục bộ
+pnpm preview:sync      # Đồng bộ preview runtime từ bookaria-viewer
+pnpm preview:check     # Kiểm tra preview runtime khớp với bookaria-viewer
+```
+
+## Cấu trúc mã nguồn
+
+Ứng dụng sử dụng React 19, TypeScript, Vite, Tailwind CSS v4, TanStack Query, Zustand, Three.js (`0.161.0`), `@xyflow/react` và `pdfjs-dist`.
+
+```text
+src/
+├─ app/           Khởi tạo ứng dụng, router, provider và layout
+├─ assets/        Tài nguyên tĩnh đóng gói trong bundle
+├─ components/    Thành phần giao diện dùng chung ở tầng ứng dụng
+├─ features/      Nghiệp vụ theo miền (admin, assets, auth, book-draft, books,
+│                 discovery, editor, help, home, notifications, pages, preview,
+│                 profile, publication, scene, stats, style-guide)
+├─ hooks/         React hook dùng chung
+├─ pages/         Các trang tuyến đường chính
+└─ shared/        API client, schema hợp đồng, cấu hình và UI primitives
+```
+
+## Quy ước
+
+- Định dạng và lint do Biome quản lý (`biome.json`), thụt lề 4 khoảng trắng.
+- Luôn chạy `pnpm check` và `pnpm test` trước khi commit.
+- Không commit `.env`, `node_modules/` hoặc `dist/`.
