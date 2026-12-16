@@ -2,8 +2,8 @@
     "source": "bookaria-viewer/src/scene-core",
     "files": {
         "buildScene.ts": {
-            "source": "d87dee70ac8b313d75a34517e17b1827807f38b4fbf3e51c3cec6c92a3309d08",
-            "snapshot": "b699d52bfd64d74a0f1a22af492fa30303064910ef2edb30b677ce651e05f9f1"
+            "source": "f4108379618c65755c7288478c43d624a65f8ef2a5aeccccc0d48290261c779c",
+            "snapshot": "255d07e1da2317b664037f725039960eec4734a13cb2bed8ee558ea957e8cc1b"
         },
         "InteractionRunner.ts": {
             "source": "cc76a4a248a5e2cdb14af68e1d8d9ba0a6b98fbc40bf2e6a8c0e22e853e01118",

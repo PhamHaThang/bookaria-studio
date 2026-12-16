@@ -703,12 +703,9 @@ export async function buildScene(
                 new THREE.MeshBasicMaterial({
                     color: 0xffffff,
                     side: THREE.DoubleSide,
-                    polygonOffset: true,
-                    polygonOffsetFactor: 1,
-                    polygonOffsetUnits: 1,
                 }),
             );
-            paper.position.z = -0.003;
+            paper.position.z = -0.005;
             paper.name = 'page-background';
             group.add(paper);
             const bitmap = background.image as ImageBitmap;
@@ -716,9 +713,9 @@ export async function buildScene(
             const paperImage = plane(
                 size.width,
                 size.height,
-                new THREE.MeshBasicMaterial({ map: background, side: THREE.DoubleSide }),
+                new THREE.MeshBasicMaterial({ map: background, side: THREE.FrontSide }),
             );
-            paperImage.position.copy(paper.position);
+            paperImage.position.set(0, 0, -0.003);
             paperImage.name = 'page-background-image';
             group.add(paperImage);
         }

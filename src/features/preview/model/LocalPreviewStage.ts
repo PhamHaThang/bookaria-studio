@@ -27,7 +27,7 @@ export type PreviewView = {
 export class LocalPreviewStage {
     readonly renderer: THREE.WebGLRenderer;
     readonly scene = new THREE.Scene();
-    readonly camera = new THREE.PerspectiveCamera(40, 1, 0.005, 10000);
+    readonly camera = new THREE.PerspectiveCamera(40, 1, 0.01, 200);
     readonly controls: OrbitControls;
     private stopTheme: () => void;
     private ownsRenderer: boolean;

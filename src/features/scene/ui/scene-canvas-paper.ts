@@ -15,19 +15,16 @@ export function createSceneCanvasPaper({ scene, getAspect, isDisposed, setIssues
         new THREE.MeshBasicMaterial({
             color: 0xffffff,
             side: THREE.DoubleSide,
-            polygonOffset: true,
-            polygonOffsetFactor: 1,
-            polygonOffsetUnits: 1,
         }),
     );
-    paper.position.z = -0.003;
+    paper.position.z = -0.0045;
     scene.add(paper);
     const paperImage = new THREE.Mesh(
         new THREE.PlaneGeometry(1, 1),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.FrontSide }),
     );
     paperImage.name = 'bookaria-page-image';
-    paperImage.position.copy(paper.position);
+    paperImage.position.z = -0.0025;
     paperImage.visible = false;
     scene.add(paperImage);
     const paperTexture = new THREE.TextureLoader();
