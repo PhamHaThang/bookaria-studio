@@ -42,6 +42,18 @@ function documentTop(element: HTMLElement) {
     return top;
 }
 
+function modelGenerationStageLabel(status: ModelGeneration['status'], progress: number): string {
+    if (status === 'QUEUED') return 'Đang chờ xử lý…';
+    if (progress < 5) return 'Đang khởi tạo…';
+    if (progress < 20) return 'Đang kiểm duyệt ảnh…';
+    if (progress < 35) return 'Đang tách nền…';
+    if (progress < 55) return 'Đang dựng hình khối 3D…';
+    if (progress < 60) return 'Đang xử lý lưới…';
+    if (progress < 80) return 'Đang tạo màu sắc…';
+    if (progress < 90) return 'Đang xuất mô hình…';
+    return 'Đang lưu tài nguyên…';
+}
+
 function PendingModelCard({
     job,
     focus,
@@ -75,7 +87,7 @@ function PendingModelCard({
     }, [focus]);
     const failed = job.status === 'FAILED';
     const queued = job.status === 'QUEUED';
-    const label = queued ? 'Đang chờ tạo 3D' : 'Đang tạo mô hình 3D';
+    const label = modelGenerationStageLabel(job.status, job.progress);
     return (
         <Card
             ref={card}
@@ -143,9 +155,11 @@ function PendingModelCard({
                                 aria-label={`Tiến độ tạo 3D từ ${job.name}`}
                                 className="h-1.5"
                             />
-                            <span className="flex justify-between gap-2" role="status">
-                                <span>{label}</span>
-                                <span className="font-medium tabular-nums">{job.progress}%</span>
+                            <span className="flex items-center justify-between gap-2" role="status">
+                                <span className="truncate">{label}</span>
+                                <span className="shrink-0 font-medium tabular-nums">
+                                    {job.progress}%
+                                </span>
                             </span>
                         </>
                     )}
