@@ -1,11 +1,11 @@
 import { Check, ChevronDown, Pause, Play } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/shared/ui/Button';
 import { Button as PlainButton } from '@/shared/ui/primitives/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/popover';
 import { getBundledVoice, voiceAvatarUrl, voiceSampleUrl } from '../model/narration-voices';
 
-export function VoicePicker({
+export const VoicePicker = memo(function VoicePicker({
     id,
     voices,
     value,
@@ -226,4 +226,4 @@ export function VoicePicker({
             </audio>
         </>
     );
-}
+});

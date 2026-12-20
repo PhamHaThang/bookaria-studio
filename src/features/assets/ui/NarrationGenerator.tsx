@@ -1,6 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AudioLines, Headphones, RotateCcw } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+    memo,
+    type ReactNode,
+    type Ref,
+    type SyntheticEvent,
+    useCallback,
+    useEffect,
+    useId,
+    useImperativeHandle,
+    useRef,
+    useState,
+} from 'react';
 import { toast } from 'sonner';
 import { errorMessage } from '@/shared/api/errors';
 import { CompleteAssetBodySchema } from '@/shared/contracts/api/assets.schema';
@@ -49,9 +60,77 @@ const pauseChoices = [
     { value: 'long', label: 'Dài', duration: '400 ms' },
 ] as const;
 
+const viNumber = new Intl.NumberFormat('vi-VN');
+
 function pauseOnUnmount(audio: HTMLAudioElement | null) {
     return () => audio?.pause();
 }
+
+function pauseOtherAudios(event: SyntheticEvent<HTMLDivElement>) {
+    for (const audio of event.currentTarget.querySelectorAll('audio')) {
+        if (audio !== event.target) audio.pause();
+    }
+}
+
+type NarrationTextFieldHandle = {
+    reset: () => void;
+};
+
+const NarrationTextField = memo(function NarrationTextField({
+    ref,
+    id,
+    frozen,
+    onTextChange,
+}: {
+    ref?: Ref<NarrationTextFieldHandle>;
+    id: string;
+    frozen: boolean;
+    onTextChange: (value: string) => void;
+}) {
+    const [text, setText] = useState('');
+
+    useImperativeHandle(ref, () => ({
+        reset() {
+            setText('');
+        },
+    }));
+
+    return (
+        <Field className="flex-1 gap-2">
+            <FieldLabel htmlFor={`${id}-text`} className="m-0">
+                Nội dung lời đọc
+            </FieldLabel>
+            <Textarea
+                id={`${id}-text`}
+                value={text}
+                onChange={(event) => {
+                    const value = event.target.value;
+                    setText(value);
+                    onTextChange(value);
+                }}
+                rows={6}
+                maxLength={NARRATION_MAX_CHARACTERS}
+                readOnly={frozen}
+                placeholder="Nhập câu chuyện, lời giới thiệu hoặc nội dung bạn muốn đọc…"
+                className="mt-0 min-h-32 flex-1 resize-none text-sm"
+                aria-describedby={`${id}-pause-hint ${id}-limit`}
+            />
+            <span
+                id={`${id}-limit`}
+                className="shrink-0 text-right text-muted-foreground text-xs tabular-nums"
+            >
+                {viNumber.format(text.length)} / 1.500 ký tự
+            </span>
+            <p
+                id={`${id}-pause-hint`}
+                className="m-0 text-muted-foreground text-xs leading-relaxed"
+            >
+                Dấu câu tạo nhịp nghỉ tự nhiên; xuống dòng để tách đoạn. Thanh kéo thêm khoảng nghỉ
+                giữa các đoạn; đọc nhanh thì nghỉ ngắn hơn.
+            </p>
+        </Field>
+    );
+});
 
 export function NarrationGenerator({
     onSaved,
@@ -77,7 +156,10 @@ export function NarrationGenerator({
     const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
     const open = controlledOpen ?? uncontrolledOpen;
     const setOpen = setControlledOpen ?? setUncontrolledOpen;
-    const [text, setText] = useState('');
+    const textRef = useRef('');
+    const textFieldRef = useRef<NarrationTextFieldHandle | null>(null);
+    const [hasText, setHasText] = useState(false);
+    const [textStale, setTextStale] = useState(false);
     const [name, setName] = useState('Lời đọc từ văn bản');
     const [voice, setVoice] = useState(DEFAULT_NARRATION_VOICE_ID);
     const [options, setOptions] = useState(() => NarrationOptionsSchema.parse({}));
@@ -90,6 +172,8 @@ export function NarrationGenerator({
         voice: string;
         options: NarrationOptions;
     }>();
+    const generatedTextRef = useRef<string | undefined>(undefined);
+    generatedTextRef.current = generated?.text;
     const [checkpoint, setCheckpoint] = useState<UploadCheckpoint | null>(null);
     const [error, setError] = useState('');
     const request = useRef<AbortController | null>(null);
@@ -106,9 +190,17 @@ export function NarrationGenerator({
     });
     const voices = voicesQuery.data ?? BUNDLED_NARRATION_VOICES;
     const busy = generating || Boolean(stage);
+    const handleTextChange = useCallback((value: string) => {
+        textRef.current = value;
+        const nextHasText = Boolean(value.trim());
+        setHasText((prev) => (prev === nextHasText ? prev : nextHasText));
+        const generatedText = generatedTextRef.current;
+        const nextStale = generatedText !== undefined && generatedText !== value;
+        setTextStale((prev) => (prev === nextStale ? prev : nextStale));
+    }, []);
     const stale = Boolean(
         generated &&
-            (generated.text !== text ||
+            (textStale ||
                 generated.voice !== voice ||
                 generated.options.speed !== options.speed ||
                 generated.options.pause !== options.pause ||
@@ -143,16 +235,18 @@ export function NarrationGenerator({
         const controller = new AbortController();
         request.current = controller;
         const userId = user.id;
+        const currentText = textRef.current;
         setGenerating(true);
         setError('');
         toast.dismiss(generationErrorToastId);
         try {
             const file = await assetsApi.generateNarration(
-                { text, voice, ...options },
+                { text: currentText, voice, ...options },
                 controller.signal,
             );
             if (controller.signal.aborted || auth.store.getState().user?.id !== userId) return;
-            setGenerated({ file, text, voice, options });
+            setGenerated({ file, text: currentText, voice, options });
+            setTextStale(textRef.current !== currentText);
             setCheckpoint(null);
         } catch (cause) {
             if (!controller.signal.aborted && auth.store.getState().user?.id === userId)
@@ -214,7 +308,10 @@ export function NarrationGenerator({
         request.current?.abort();
         request.current = null;
         setOpen(false);
-        setText('');
+        textRef.current = '';
+        textFieldRef.current?.reset();
+        setHasText(false);
+        setTextStale(false);
         setName('Lời đọc từ văn bản');
         setVoice(DEFAULT_NARRATION_VOICE_ID);
         setOptions(NarrationOptionsSchema.parse({}));
@@ -250,11 +347,7 @@ export function NarrationGenerator({
                 )}
                 <DialogContent
                     className="flex h-[min(780px,calc(100dvh-32px))] max-w-[min(1080px,calc(100vw-32px))] flex-col overflow-hidden p-0"
-                    onPlayCapture={(event) => {
-                        for (const audio of event.currentTarget.querySelectorAll('audio')) {
-                            if (audio !== event.target) audio.pause();
-                        }
-                    }}
+                    onPlayCapture={pauseOtherAudios}
                 >
                     <DialogHeader className="shrink-0 border-border border-b px-5 py-4 pr-12 sm:px-6 sm:pr-12">
                         <DialogTitle>Tạo âm thanh từ văn bản</DialogTitle>
@@ -303,7 +396,7 @@ export function NarrationGenerator({
                                             Tốc độ đọc
                                         </FieldLabel>
                                         <output className="text-sm tabular-nums" aria-hidden="true">
-                                            {options.speed.toLocaleString('vi-VN')}×
+                                            {viNumber.format(options.speed)}×
                                         </output>
                                     </div>
                                     <Slider
@@ -313,7 +406,7 @@ export function NarrationGenerator({
                                         value={[options.speed]}
                                         disabled={frozen}
                                         aria-labelledby={`${id}-speed-label`}
-                                        aria-valuetext={`${options.speed.toLocaleString('vi-VN')}×`}
+                                        aria-valuetext={`${viNumber.format(options.speed)}×`}
                                         onValueChange={([speed]) =>
                                             setOptions({ ...options, speed })
                                         }
@@ -362,35 +455,12 @@ export function NarrationGenerator({
                                     </div>
                                 </Field>
                             </div>
-                            <Field className="flex-1 gap-2">
-                                <FieldLabel htmlFor={`${id}-text`} className="m-0">
-                                    Nội dung lời đọc
-                                </FieldLabel>
-                                <Textarea
-                                    id={`${id}-text`}
-                                    value={text}
-                                    onChange={(event) => setText(event.target.value)}
-                                    rows={6}
-                                    maxLength={NARRATION_MAX_CHARACTERS}
-                                    readOnly={frozen}
-                                    placeholder="Nhập câu chuyện, lời giới thiệu hoặc nội dung bạn muốn đọc…"
-                                    className="mt-0 min-h-32 flex-1 resize-none text-sm"
-                                    aria-describedby={`${id}-pause-hint ${id}-limit`}
-                                />
-                                <span
-                                    id={`${id}-limit`}
-                                    className="shrink-0 text-right text-muted-foreground text-xs tabular-nums"
-                                >
-                                    {text.length.toLocaleString('vi-VN')} / 1.500 ký tự
-                                </span>
-                                <p
-                                    id={`${id}-pause-hint`}
-                                    className="m-0 text-muted-foreground text-xs leading-relaxed"
-                                >
-                                    Dấu câu tạo nhịp nghỉ tự nhiên; xuống dòng để tách đoạn. Thanh
-                                    kéo thêm khoảng nghỉ giữa các đoạn; đọc nhanh thì nghỉ ngắn hơn.
-                                </p>
-                            </Field>
+                            <NarrationTextField
+                                ref={textFieldRef}
+                                id={id}
+                                frozen={frozen}
+                                onTextChange={handleTextChange}
+                            />
                         </section>
                         <div className="flex min-w-0 flex-col border-border border-t sm:border-t-0 sm:border-l">
                             <section
@@ -605,7 +675,7 @@ export function NarrationGenerator({
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    disabled={frozen || !voice || !text.trim()}
+                                    disabled={frozen || !voice || !hasText}
                                     onClick={() => void generate()}
                                 >
                                     <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -630,7 +700,7 @@ export function NarrationGenerator({
                                 <Button
                                     type="button"
                                     className="min-w-0 flex-1 sm:min-w-36 sm:flex-none"
-                                    disabled={frozen || !voice || !text.trim()}
+                                    disabled={frozen || !voice || !hasText}
                                     onClick={() => void generate()}
                                 >
                                     {generating && <Spinner aria-hidden="true" />}
