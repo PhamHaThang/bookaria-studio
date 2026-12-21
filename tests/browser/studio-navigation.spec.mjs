@@ -485,7 +485,10 @@ for (const theme of ['light', 'dark']) {
                     page.getByRole('heading', { name: 'Thùng rác', exact: true }),
                 ).toBeVisible();
                 await expect(trash).toHaveAttribute('aria-current', 'page');
-                await expect(trash).toHaveCSS('background-color', 'rgb(23, 23, 23)');
+                await expect(trash).toHaveCSS(
+                    'background-color',
+                    theme === 'dark' ? 'rgb(229, 229, 229)' : 'rgb(36, 36, 36)',
+                );
                 await expect(
                     page.getByRole('button', { name: 'Thêm trong Studio', exact: true }),
                 ).toHaveCount(0);

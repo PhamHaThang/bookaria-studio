@@ -15,7 +15,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/shared/ui/primitives/dialog';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
+import {
+    Field,
+    FieldDescription,
+    FieldError,
+    FieldGroup,
+    FieldLabel,
+} from '@/shared/ui/primitives/field';
 import { Input } from '@/shared/ui/primitives/input';
 import { SearchInput } from '@/shared/ui/SearchInput';
 import { memoryTypeNames, memoryUses, memoryValue } from '../model/memory-variables';
@@ -269,6 +275,9 @@ export function MemoryVariablesPanel({
                                         maxLength={100}
                                         value={draft.name}
                                         aria-invalid={!!formError}
+                                        aria-describedby={
+                                            formError ? 'memory-name-error' : undefined
+                                        }
                                         disabled={disabled}
                                         placeholder="Ví dụ: Đã tìm thấy"
                                         onChange={(event) => {
@@ -276,6 +285,9 @@ export function MemoryVariablesPanel({
                                             setFormError(null);
                                         }}
                                     />
+                                    {formError && (
+                                        <FieldError id="memory-name-error">{formError}</FieldError>
+                                    )}
                                 </Field>
                                 <Field>
                                     <FieldLabel htmlFor="memory-type">Loại thông tin</FieldLabel>

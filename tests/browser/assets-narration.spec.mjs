@@ -34,7 +34,7 @@ test('image cards preserve legacy portraits and use the compact thumbnail for ne
         [portrait, 160, 320],
         [landscape, 320, 160],
     ]) {
-        await expect(image).toHaveCSS('object-fit', 'contain');
+        await expect(image).toHaveCSS('object-fit', 'cover');
         await expect
             .poll(() => image.evaluate((element) => [element.naturalWidth, element.naturalHeight]))
             .toEqual([width, height]);
@@ -303,7 +303,10 @@ test('all eight voices play bundled samples before generating and stop the previ
         const play = picker.getByRole('button', { name: `Nghe mẫu giọng ${name}`, exact: true });
         await play.hover();
         const avatar = play.locator('img');
-        await expect(avatar).toHaveAttribute('src', `/images/voice-avatars/${id}.jpg`);
+        await expect(avatar).toHaveAttribute(
+            'src',
+            new RegExp(`^/images/voice-avatars/${id}\\.jpg(?:\\?v=[^"']+)?$`),
+        );
         await expect
             .poll(() => avatar.evaluate((image) => image.complete && image.naturalWidth > 0))
             .toBe(true);
@@ -315,7 +318,7 @@ test('all eight voices play bundled samples before generating and stop the previ
         ).toHaveAttribute('aria-pressed', 'true');
         await expect(sample).toHaveAttribute(
             'src',
-            new RegExp(`/audio/voice-samples/${id}\\.mp3$`),
+            new RegExp(`/audio/voice-samples/${id}\\.mp3(?:\\?v=[^"']+)?$`),
         );
         await expect.poll(() => sample.evaluate((audio) => audio.paused)).toBe(false);
         expect(await sample.evaluate((audio) => audio.duration)).toBeGreaterThan(1);

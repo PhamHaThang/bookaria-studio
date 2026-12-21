@@ -239,7 +239,7 @@ function PhonePreviewSession({ bookId, pageId, unsaved, onSave, onClose }: Phone
                             ]}
                         />
                     </Field>
-                    <Feedback error={configError ? null : error} errorMode="toast" />
+                    <Feedback error={configError ? null : error} className="mb-0" />
                     {configError && (
                         <Alert tone="danger" className="mb-0">
                             {configError}

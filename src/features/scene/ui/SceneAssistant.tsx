@@ -3140,6 +3140,8 @@ const AssistantComposer = memo(function AssistantComposer({
     );
 });
 
+const EMPTY_REFERENCES: ChatReference[] = [];
+
 function AssistantChat({
     surface,
     scene,
@@ -3185,10 +3187,6 @@ function AssistantChat({
     const queryClient = useQueryClient();
     const [session, setSession] = useState<ChatSession>(() => readChat(sessionKey));
     const latestSession = useRef(session);
-    const [initialDraft] = useState<ComposerDraft>(() => ({
-        input: session.input,
-        references: session.references ?? [],
-    }));
     const [hasDraft, setHasDraft] = useState(() =>
         Boolean(session.input || session.references?.length),
     );
@@ -4092,7 +4090,7 @@ function AssistantChat({
     const handleSelectSuggestion = useCallback((input: string, fromLibrary?: boolean) => {
         composerHandle.current?.applyDraft(
             { input, references: [] },
-            { focus: true, openLibraryPicker: fromLibrary },
+            { focus: true, openLibraryPicker: Boolean(fromLibrary) },
         );
     }, []);
     const handleToggleVision = useCallback(() => {
@@ -4227,6 +4225,7 @@ function AssistantChat({
         lastErrorTrace,
     ]);
     if (!open) return null;
+    const composerSession = readChat(sessionKey);
     const emptyTitle = targetRule
         ? 'Cần hỗ trợ gì với luồng này?'
         : targetObject
@@ -4405,8 +4404,8 @@ function AssistantChat({
                         open={open}
                         sessionKey={sessionKey}
                         surface={surface}
-                        initialInput={initialDraft.input}
-                        initialReferences={initialDraft.references}
+                        initialInput={composerSession.input}
+                        initialReferences={composerSession.references ?? EMPTY_REFERENCES}
                         hasMessages={session.messages.length > 0}
                         disabled={disabled}
                         pending={pending}

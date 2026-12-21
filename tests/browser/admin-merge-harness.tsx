@@ -197,7 +197,7 @@ function MutationProbe() {
             adminApi.createUser({
                 email: 'probe@example.test',
                 displayName: 'Probe',
-                password: 'password123',
+                password: 'Fixture-password-12',
             }),
         onSuccess() {
             state.successes++;

@@ -1742,7 +1742,7 @@ export function InteractionEditor({
                                         <aside
                                             aria-label="Thiết lập bước tương tác"
                                             data-motion={selectedAction?.type === 'transformTo'}
-                                            className="flex w-76 min-w-0 shrink-0 flex-col border-border border-l bg-surface data-[motion=true]:w-92 xl:w-80"
+                                            className="flex w-76 min-w-0 shrink-0 flex-col border-border border-l bg-surface data-[motion=true]:w-92 xl:data-[motion=false]:w-80"
                                         >
                                             <header className="flex shrink-0 items-center justify-between gap-3 border-border border-b px-4 py-3">
                                                 <h2

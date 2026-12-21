@@ -35,7 +35,7 @@ export function PasswordStrengthMeter({
     const labelColor = LABEL_COLORS[strength.level];
 
     return (
-        <div id={id} className={cn('space-y-2 pt-1', className)}>
+        <div id={id} className={cn('space-y-1 pt-0.5 sm:space-y-2 sm:pt-1', className)}>
             {/* 4-segment strength bar */}
             <meter
                 className="sr-only"
@@ -69,7 +69,7 @@ export function PasswordStrengthMeter({
             </div>
 
             {/* Compact 2x2 requirement checks */}
-            <ul className="m-0 grid list-none grid-cols-1 gap-x-4 gap-y-1.5 p-0 pb-0.5 text-xs leading-snug sm:grid-cols-[auto_auto] sm:justify-between">
+            <ul className="m-0 grid list-none grid-cols-1 gap-x-4 gap-y-0.5 p-0 pb-0.5 text-xs leading-snug sm:grid-cols-[auto_auto] sm:justify-between sm:gap-y-1.5">
                 {strength.checks.map((item) => (
                     <li
                         key={item.id}

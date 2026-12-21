@@ -145,7 +145,7 @@ export function AuthForm({
                     }}
                 >
                     <fieldset disabled={request.disabled} className="m-0 min-w-0 border-0 p-0">
-                        <FieldGroup className="gap-3 [&>[data-slot=field]]:gap-1.5">
+                        <FieldGroup className="gap-2 sm:gap-3 [&>[data-slot=field]]:gap-1 sm:[&>[data-slot=field]]:gap-1.5">
                             {mode === 'register' && (
                                 <Field>
                                     <FieldLabel className="mb-0" htmlFor="auth-name">

@@ -1,6 +1,6 @@
-import { useId } from 'react';
-import { toast } from 'sonner';
+import { useId, useState } from 'react';
 import type { Scene } from '@/shared/contracts/scene.schema';
+import { Alert } from '@/shared/ui/Alert';
 import { Checkbox } from '@/shared/ui/primitives/checkbox';
 import { Field, FieldLabel } from '@/shared/ui/primitives/field';
 import type { InteractionFlow } from '../model/interaction-flow';
@@ -24,15 +24,14 @@ export function MovementSettingsPanel({
 }) {
     const id = useId();
     const { loop, objectId } = readMovementSequence(graph, stepId);
+    const [error, setError] = useState('');
     const updateLoop = (pauseMs: number | null) => {
         try {
             const object = scene.objects.find((item) => item.id === objectId);
             onChange(setMovementLoop(graph, stepId, object, pauseMs));
-            toast.dismiss(id);
+            setError('');
         } catch (cause) {
-            toast.error(cause instanceof Error ? cause.message : 'Chưa cập nhật được đoạn lặp.', {
-                id,
-            });
+            setError(cause instanceof Error ? cause.message : 'Chưa cập nhật được đoạn lặp.');
         }
     };
 
@@ -71,6 +70,11 @@ export function MovementSettingsPanel({
                         Lặp các bước chuyển động nối tiếp. Các bước sau đoạn lặp sẽ chờ.
                     </p>
                 </>
+            )}
+            {error && (
+                <Alert tone="danger" className="mb-0">
+                    {error}
+                </Alert>
             )}
         </section>
     );

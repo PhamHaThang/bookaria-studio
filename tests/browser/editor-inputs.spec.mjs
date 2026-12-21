@@ -326,12 +326,20 @@ test('pending text reaches unload guards and the real provider checkpoint before
     const name = await objectName(page);
     await page.evaluate(() => {
         const store = window.__editorPages.store;
-        const original = store.flush;
+        const originalFlush = store.flush;
+        const originalImmediate = store.flushImmediate;
         window.__checkpointObserved = [];
-        store.flush = function (...args) {
+        const record = () => {
             const id = store.getSnapshot().working.pages[0].id;
             window.__checkpointObserved.push(store.getPage(id).scene.objects[0].name);
-            return original.apply(this, args);
+        };
+        store.flush = function (...args) {
+            record();
+            return originalFlush.apply(this, args);
+        };
+        store.flushImmediate = function (...args) {
+            record();
+            return originalImmediate.apply(this, args);
         };
     });
     await name.fill('Tên mới trước khi rời trang');

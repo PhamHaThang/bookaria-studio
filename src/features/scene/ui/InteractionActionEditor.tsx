@@ -473,7 +473,7 @@ export function InteractionActionEditor({
                     {action.type === 'transformTo' && (
                         <FieldSet className="m-0 min-w-0 gap-2 border-0 pt-1">
                             <FieldLegend className="sr-only">Thời gian</FieldLegend>
-                            <FieldGroup className="grid @min-[21rem]/field-group:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)] grid-cols-2 gap-2 [&_[data-slot=field-label]]:mb-0 [&_[data-slot=field-label]]:font-normal [&_[data-slot=field-label]]:text-xs [&_[data-slot=input]]:mt-0">
+                            <FieldGroup className="grid @min-[18rem]/field-group:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.35fr)] grid-cols-2 items-end gap-2 [&_[data-slot=field-label]]:mb-0 [&_[data-slot=field-label]]:font-normal [&_[data-slot=field-label]]:text-xs [&_[data-slot=input]]:mt-0">
                                 <Field>
                                     <NumericField
                                         id={`${id}-duration`}
@@ -496,7 +496,7 @@ export function InteractionActionEditor({
                                         }
                                     />
                                 </Field>
-                                <Field className="@min-[21rem]/field-group:col-span-1 col-span-2">
+                                <Field className="@min-[18rem]/field-group:col-span-1 col-span-2">
                                     <FieldLabel htmlFor={`${id}-easing`}>
                                         Cách chuyển động
                                     </FieldLabel>

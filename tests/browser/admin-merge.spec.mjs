@@ -107,8 +107,14 @@ for (const theme of ['light', 'dark']) {
         const brand = page.locator('.admin-topbar > a');
         await expect(sidebar).toHaveAttribute('data-state', 'expanded');
         const active = sidebar.getByRole('link', { name: 'Thư viện dùng chung', exact: true });
-        await expect(active).toHaveCSS('background-color', 'rgb(23, 23, 23)');
-        await expect(active).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(active).toHaveCSS(
+            'background-color',
+            theme === 'dark' ? 'rgb(229, 229, 229)' : 'rgb(36, 36, 36)',
+        );
+        await expect(active).toHaveCSS(
+            'color',
+            theme === 'dark' ? 'rgb(23, 23, 23)' : 'rgb(255, 255, 255)',
+        );
         const icon = sidebar.locator('[data-slot="sidebar-menu-button"] svg').first();
         await expect(icon).toHaveCSS('width', '20px');
         const initialIconBox = await icon.boundingBox();
@@ -166,8 +172,14 @@ for (const theme of ['light', 'dark']) {
             page.getByRole('heading', { name: 'Quản lý người dùng', exact: true }),
         ).toBeVisible();
         await expect(users).toHaveAttribute('aria-current', 'page');
-        await expect(users).toHaveCSS('background-color', 'rgb(23, 23, 23)');
-        await expect(users).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(users).toHaveCSS(
+            'background-color',
+            theme === 'dark' ? 'rgb(229, 229, 229)' : 'rgb(36, 36, 36)',
+        );
+        await expect(users).toHaveCSS(
+            'color',
+            theme === 'dark' ? 'rgb(23, 23, 23)' : 'rgb(255, 255, 255)',
+        );
         await expect(sidebar).toHaveAttribute('data-state', 'collapsed');
         await page.keyboard.press('Control+b');
         await expect(sidebar).toHaveAttribute('data-state', 'expanded');
@@ -297,7 +309,7 @@ async function fillCreate(page) {
     const dialog = page.getByRole('dialog');
     await dialog.locator('#create-display-name').fill('Người dùng mới');
     await dialog.locator('#create-email').fill('new@example.test');
-    await dialog.locator('#create-password').fill('password123');
+    await dialog.locator('#create-password').fill('Fixture-password-12');
     return dialog;
 }
 
