@@ -299,7 +299,7 @@ for (const viewport of [
         ]);
         await chooser.setFiles({ name: 'invalid.gif', mimeType: 'image/gif', buffer: image });
         const uploadError = page.locator('[data-sonner-toast]').filter({
-            hasText: 'Ảnh trang chỉ hỗ trợ JPG hoặc PNG.',
+            hasText: 'Ảnh đầu vào tạo 3D chỉ hỗ trợ JPG hoặc PNG.',
         });
         await expect(uploadError).toBeVisible();
         await expect(dialog.getByRole('alert')).toHaveCount(0);

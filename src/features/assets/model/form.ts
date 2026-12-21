@@ -35,9 +35,11 @@ export function uploadRequest(
         throw new Error(
             check.code === 'FILE_TOO_LARGE'
                 ? `Tệp vượt giới hạn ${formatBytes(check.maxBytes || 0)} cho loại tài nguyên này.`
-                : purpose === 'PAGE_IMAGE' || purpose === 'MODEL_INPUT'
+                : purpose === 'PAGE_IMAGE'
                   ? 'Ảnh trang chỉ hỗ trợ JPG hoặc PNG.'
-                  : 'Chọn GLB/GLTF, JPG/PNG/WebP, MP3/WAV hoặc MP4.',
+                  : purpose === 'MODEL_INPUT'
+                    ? 'Ảnh đầu vào tạo 3D chỉ hỗ trợ JPG hoặc PNG.'
+                    : 'Chọn GLB/GLTF, JPG/PNG/WebP, MP3/WAV hoặc MP4.',
         );
     return body;
 }

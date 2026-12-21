@@ -81,7 +81,11 @@ export function ModelGenerationDialog() {
             void cache.invalidateQueries({ queryKey, exact: true });
             navigate('/assets?type=MODEL', { replace: true, state: { focusModelJob: job.id } });
         } catch (cause) {
-            setError(errorMessage(cause));
+            setError(
+                cause instanceof DOMException && cause.name === 'TimeoutError'
+                    ? 'Quá trình tải ảnh lên bị quá thời gian chờ. Hãy kiểm tra mạng và thử lại.'
+                    : errorMessage(cause),
+            );
         } finally {
             setBusy(false);
         }
