@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     ArrowUp,
     AtSign,
-    AudioLines,
     Box,
     Bug,
     Check,
@@ -136,7 +135,6 @@ import {
 import { Separator } from '@/shared/ui/primitives/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip';
 import { assetsApi, assetTypeLabels } from '../../assets';
-import { NarrationGenerator } from '../../assets/ui/NarrationGenerator';
 import { useAuth } from '../../auth';
 import { createSceneApi } from '../api/scene-api';
 import {
@@ -144,6 +142,7 @@ import {
     type ChatMessageTrace,
     type ChatReference,
     type ChatSession,
+    collectReferencedAssetIds,
     editChatInput,
     flushChat,
     readChat,
@@ -335,6 +334,9 @@ function summarizePlanForHistory(
     result: InteractionAiResult,
     objects: SceneObject[],
 ): string | undefined {
+    if (result.status === 'needs_clarification' && result.choices?.length) {
+        return `${result.message}\nCác lựa chọn đã hỏi: ${result.choices.join(' | ')}`;
+    }
     const plan = resultPlan(result);
     if (!plan) return undefined;
     const parts: string[] = [];
@@ -998,7 +1000,6 @@ type AssistantComposerHandle = {
         draft: ComposerDraft,
         options?: { focus?: boolean; openLibraryPicker?: boolean },
     ) => void;
-    insertAssetReference: (asset: Asset) => void;
 };
 
 const AI_INSPECTOR_STORAGE_KEY = 'bookaria:ai-inspector:v1';
@@ -2295,8 +2296,6 @@ const AssistantComposer = memo(function AssistantComposer({
     onCancel,
     onToggleVision,
     onChangeScope,
-    onOpenSketchfab,
-    onOpenNarration,
     onError,
 }: {
     ref: Ref<AssistantComposerHandle>;
@@ -2325,8 +2324,6 @@ const AssistantComposer = memo(function AssistantComposer({
     onCancel: () => void;
     onToggleVision: () => void;
     onChangeScope: (value: string) => void;
-    onOpenSketchfab: (query: string) => void;
-    onOpenNarration: () => void;
     onError: (message: string) => void;
 }) {
     const [draft, setDraft] = useState<ComposerDraft>(() => ({
@@ -2543,20 +2540,8 @@ const AssistantComposer = memo(function AssistantComposer({
                     openPicker({ key: '', start, end: start + 1 }, options.openLibraryPicker);
                 }
             },
-            insertAssetReference: (asset) => {
-                insertReference(
-                    {
-                        key: `asset:${asset.id}`,
-                        id: asset.id,
-                        mention: asset.name,
-                        kind: 'asset',
-                    },
-                    asset,
-                );
-                requestAnimationFrame(() => composer.current?.focus());
-            },
         }),
-        [insertReference, openPicker, updateDraft],
+        [openPicker, updateDraft],
     );
 
     function referenceAtCaret() {
@@ -2775,36 +2760,6 @@ const AssistantComposer = memo(function AssistantComposer({
                                         {source === 'page' ? 'Trên trang' : 'Thư viện'}
                                     </Button>
                                 ))}
-                                {pickerSource === 'library' && (
-                                    <div className="ml-auto flex items-center gap-1">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            className="gap-1.5"
-                                            onClick={() => {
-                                                setPickerOpen(false);
-                                                onOpenSketchfab(pickerQuery);
-                                            }}
-                                        >
-                                            <Box className="size-3.5" aria-hidden="true" />
-                                            Sketchfab
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            className="gap-1.5"
-                                            onClick={() => {
-                                                setPickerOpen(false);
-                                                onOpenNarration();
-                                            }}
-                                        >
-                                            <AudioLines className="size-3.5" aria-hidden="true" />
-                                            Tạo lời đọc
-                                        </Button>
-                                    </div>
-                                )}
                             </fieldset>
                             <div className="shrink-0 px-3 pb-2">
                                 <InputGroup>
@@ -3196,7 +3151,6 @@ function AssistantChat({
     const [freshReply, setFreshReply] = useState<string>();
     const [error, setError] = useState('');
     const [confirmRemoval, setConfirmRemoval] = useState<string>();
-    const [narrationOpen, setNarrationOpen] = useState(false);
     const [sketchfabDialog, setSketchfabDialog] = useState<{ open: boolean; query: string }>({
         open: false,
         query: '',
@@ -3591,6 +3545,12 @@ function AssistantChat({
                 ? [{ id: pickedAsset.id, name: pickedAsset.name, kind: 'asset' as const }]
                 : []),
         ];
+        const currentAssetIds = Array.from(
+            new Set([
+                ...(pickedAsset ? [pickedAsset.id] : []),
+                ...selected.filter((choice) => choice.kind === 'asset').map((choice) => choice.id),
+            ]),
+        );
         const wireContent = wireRefs.length
             ? `${text.trim()}\nTham chiếu tác giả chọn: ${JSON.stringify(wireRefs)}`
             : text.trim();
@@ -3619,6 +3579,7 @@ function AssistantChat({
             role: 'user',
             content: text.trim(),
             wireContent,
+            ...(currentAssetIds.length ? { referencedAssetIds: currentAssetIds } : {}),
             targetRuleId: before.targetRuleId,
             targetObjectId: before.targetObjectId,
         };
@@ -3684,31 +3645,16 @@ function AssistantChat({
                                 : {};
                         })(),
                         assetIds: (() => {
-                            const referencedIds = Array.from(
-                                new Set([
-                                    ...(before.libraryAssets ?? [])
-                                        .filter(
-                                            ({ id }) =>
-                                                selected.some(
-                                                    (choice) =>
-                                                        choice.kind === 'asset' && choice.id === id,
-                                                ) ||
-                                                before.messages.some((message) =>
-                                                    message.wireContent?.includes(id),
-                                                ),
-                                        )
-                                        .map(({ id }) => id),
-                                    ...Array.from(rememberedChoiceAssets.values())
-                                        .filter(
-                                            ({ id }) =>
-                                                id === pickedAsset?.id ||
-                                                before.messages.some((message) =>
-                                                    message.wireContent?.includes(id),
-                                                ),
-                                        )
-                                        .map(({ id }) => id),
-                                ]),
-                            ).slice(0, 16);
+                            const knownAssetIds = new Set([
+                                ...(before.libraryAssets ?? []).map(({ id }) => id),
+                                ...rememberedChoiceAssets.keys(),
+                            ]);
+                            const referencedIds = collectReferencedAssetIds({
+                                selectedAssetIds: currentAssetIds,
+                                pickedAssetId: pickedAsset?.id,
+                                history,
+                                knownAssetIds,
+                            });
                             return referencedIds.length ? referencedIds : undefined;
                         })(),
                     },
@@ -4121,7 +4067,6 @@ function AssistantChat({
         },
         [update],
     );
-    const handleOpenNarration = useCallback(() => setNarrationOpen(true), []);
     const debugSummary = useMemo<DebugSummary | null>(() => {
         if (!showDebug) return null;
         let turns = 0;
@@ -4426,8 +4371,6 @@ function AssistantChat({
                         onCancel={cancel}
                         onToggleVision={handleToggleVision}
                         onChangeScope={handleChangeScope}
-                        onOpenSketchfab={openSketchfab}
-                        onOpenNarration={handleOpenNarration}
                         onError={setError}
                     />
                 </>
@@ -4742,33 +4685,6 @@ function AssistantChat({
                     </DialogContent>
                 </Dialog>
             )}
-            <NarrationGenerator
-                open={narrationOpen}
-                onOpenChange={setNarrationOpen}
-                trigger={null}
-                guardNavigation={false}
-                onSaved={() => {
-                    void queryClient.invalidateQueries({ queryKey: ['assistant-library'] });
-                }}
-                onCreated={(asset) => {
-                    const active = latestSession.current;
-                    if (asset?.status === 'READY') {
-                        composerHandle.current?.insertAssetReference(asset);
-                        return;
-                    }
-                    if (asset) {
-                        update({
-                            ...active,
-                            libraryAssets: [
-                                ...(active.libraryAssets ?? []).filter(({ id }) => id !== asset.id),
-                                asset,
-                            ].slice(-16),
-                        });
-                    }
-                    setError('Lời đọc đang được xử lý. Mở @ → Thư viện sau ít giây để chọn lại.');
-                    requestAnimationFrame(() => composerHandle.current?.focus());
-                }}
-            />
             <SketchfabImportModal
                 isOpen={sketchfabDialog.open}
                 mode="personal"

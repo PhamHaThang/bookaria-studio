@@ -21,6 +21,7 @@ export type ChatMessage = {
     role: 'user' | 'assistant';
     content: string;
     wireContent?: string;
+    referencedAssetIds?: string[];
     failed?: boolean;
     result?: InteractionAiResult;
     trace?: ChatMessageTrace;
@@ -29,6 +30,58 @@ export type ChatMessage = {
     targetObjectId?: string;
     application?: AppliedAiPlan;
 };
+export const MAX_EDITOR_ASSET_IDS = 16;
+const RECENT_ASSET_HISTORY_TURNS = 20;
+
+/**
+ * Collects library asset IDs for `editor.assetIds`, prioritizing the current
+ * message selection first and then walking recent turns from newest to oldest.
+ */
+export function collectReferencedAssetIds({
+    selectedAssetIds,
+    pickedAssetId,
+    history,
+    knownAssetIds,
+    limit = MAX_EDITOR_ASSET_IDS,
+}: {
+    selectedAssetIds: readonly string[];
+    pickedAssetId?: string | undefined;
+    history: readonly ChatMessage[];
+    knownAssetIds: ReadonlySet<string>;
+    limit?: number;
+}): string[] {
+    const collected: string[] = [];
+    const seen = new Set<string>();
+    const push = (id: string | undefined) => {
+        if (!id || seen.has(id) || collected.length >= limit) return;
+        seen.add(id);
+        collected.push(id);
+    };
+
+    push(pickedAssetId);
+    for (const id of selectedAssetIds) push(id);
+
+    const recentHistory = history.slice(-RECENT_ASSET_HISTORY_TURNS);
+    for (let index = recentHistory.length - 1; index >= 0 && collected.length < limit; index--) {
+        const message = recentHistory[index];
+        if (!message) continue;
+        for (const id of message.referencedAssetIds ?? []) push(id);
+        // Only carry unpicked clarification candidates from the immediately preceding turn
+        // so stale unchosen suggestions do not consume budget or fail if later deleted.
+        if (
+            index === recentHistory.length - 1 &&
+            message.result?.status === 'needs_clarification'
+        ) {
+            for (const asset of message.result.choiceAssets ?? []) push(asset.id);
+        }
+        if (!message.referencedAssetIds?.length && message.wireContent) {
+            for (const id of knownAssetIds) {
+                if (message.wireContent.includes(id)) push(id);
+            }
+        }
+    }
+    return collected;
+}
 export type ChatReference = { key: string; start: number; end: number };
 export type ChatSession = {
     messages: ChatMessage[];

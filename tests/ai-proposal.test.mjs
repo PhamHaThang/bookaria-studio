@@ -264,3 +264,106 @@ test('pageSettings and pageTitle plans track applied, undone and manual edit sta
         'changed',
     );
 });
+
+test('collectReferencedAssetIds prioritizes current selections and newest turns within 16 ids', async () => {
+    const { collectReferencedAssetIds } = await import(
+        `../src/features/scene/model/ai-chat.ts?v=${Date.now()}-refs`
+    );
+    const oldIds = Array.from(
+        { length: 18 },
+        (_, index) => `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    );
+    const currentId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const pickedId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const recentClarificationId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const history = [
+        {
+            id: 'old-turn',
+            role: 'user',
+            content: 'Rất cũ',
+            referencedAssetIds: oldIds.slice(0, 4),
+        },
+        ...Array.from({ length: 7 }, (_, index) => ({
+            id: `turn-${index}`,
+            role: 'user',
+            content: `Lượt ${index}`,
+            referencedAssetIds: oldIds.slice(4 + index * 2, 6 + index * 2),
+        })),
+        {
+            id: 'clarify',
+            role: 'assistant',
+            content: 'Bạn muốn mẫu nào?',
+            result: {
+                status: 'needs_clarification',
+                message: 'Bạn muốn mẫu nào?',
+                choiceAssets: [
+                    {
+                        id: recentClarificationId,
+                        type: 'MODEL',
+                        name: 'Mẫu gần nhất',
+                        thumbnailUrl: null,
+                    },
+                ],
+            },
+        },
+    ];
+
+    const collected = collectReferencedAssetIds({
+        selectedAssetIds: [currentId],
+        pickedAssetId: pickedId,
+        history,
+        knownAssetIds: new Set([...oldIds, currentId, pickedId, recentClarificationId]),
+    });
+
+    assert.equal(collected.length <= 16, true);
+    assert.equal(collected[0], pickedId);
+    assert.equal(collected[1], currentId);
+    assert.equal(collected[2], recentClarificationId);
+    // Oldest references beyond the 16-id budget are evicted first.
+    assert.equal(collected.includes(oldIds[0]), false);
+
+    // References from earlier turns inside the 20-message window remain available when under 16 ids.
+    const withinWindow = collectReferencedAssetIds({
+        selectedAssetIds: [],
+        history: [
+            { id: 'too-old', role: 'user', content: 'Quá cũ', referencedAssetIds: [oldIds[0]] },
+            {
+                id: 'in-window',
+                role: 'user',
+                content: 'Trong 20 tin',
+                referencedAssetIds: [oldIds[1]],
+            },
+            ...Array.from({ length: 19 }, (_, index) => ({
+                id: `filler-${index}`,
+                role: 'assistant',
+                content: `Trả lời ${index}`,
+            })),
+        ],
+        knownAssetIds: new Set(oldIds),
+    });
+    assert.equal(withinWindow.includes(oldIds[1]), true);
+    assert.equal(withinWindow.includes(oldIds[0]), false);
+
+    // Unpicked choiceAssets from older clarification turns are not re-sent.
+    const staleChoiceId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const withStaleClarification = collectReferencedAssetIds({
+        selectedAssetIds: [],
+        history: [
+            {
+                id: 'older-clarify',
+                role: 'assistant',
+                content: 'Chọn mẫu cũ?',
+                result: {
+                    status: 'needs_clarification',
+                    message: 'Chọn mẫu cũ?',
+                    choiceAssets: [
+                        { id: staleChoiceId, type: 'MODEL', name: 'Mẫu cũ', thumbnailUrl: null },
+                    ],
+                },
+            },
+            { id: 'later-turn', role: 'user', content: 'Đổi tiêu đề trang' },
+        ],
+        knownAssetIds: new Set([staleChoiceId]),
+    });
+    assert.equal(withStaleClarification.includes(staleChoiceId), false);
+});

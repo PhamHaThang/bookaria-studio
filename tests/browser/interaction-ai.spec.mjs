@@ -729,7 +729,9 @@ test('chat retains clarification context, edits the applied rule and safely undo
     await page.getByRole('button', { name: 'Thông tin', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Thêm vào trang' })).toBeEnabled();
     expect(requests[1].history).toHaveLength(2);
-    expect(requests[1].history[1].content).toBe('Bạn muốn dùng thẻ nào?');
+    expect(requests[1].history[1].content).toBe(
+        'Bạn muốn dùng thẻ nào?\nCác lựa chọn đã hỏi: Thông tin | Thẻ khác',
+    );
     await page.getByRole('button', { name: 'Thêm vào trang' }).click();
     await expect(page.getByText('Đã áp dụng vào bản nháp')).toBeVisible();
     await page.getByRole('button', { name: 'Thu gọn chat' }).click();
@@ -1192,7 +1194,7 @@ test('chat previews draft layout separately from runtime and applies or undoes b
     await expect.poll(state).toEqual({ ...edited, count: original.count });
 });
 
-test('supports pageSettings diffs, closed-loop preview refinement and library TTS entry', async ({
+test('supports pageSettings diffs and closed-loop preview refinement without overflow picker shortcuts', async ({
     page,
 }) => {
     const requests = [];
@@ -1216,7 +1218,8 @@ test('supports pageSettings diffs, closed-loop preview refinement and library TT
     await page.getByRole('button', { name: 'Chọn đối tượng hoặc âm thanh' }).click();
     const picker = page.getByRole('dialog', { name: 'Tham chiếu trên trang' });
     await picker.getByRole('button', { name: 'Thư viện', exact: true }).click();
-    await expect(picker.getByRole('button', { name: 'Tạo lời đọc' })).toBeVisible();
+    await expect(picker.getByRole('button', { name: 'Sketchfab' })).toHaveCount(0);
+    await expect(picker.getByRole('button', { name: 'Tạo lời đọc' })).toHaveCount(0);
     await picker.getByRole('button', { name: 'Đóng chọn tham chiếu' }).click();
 
     const input = page.getByLabel('Yêu cầu cho trợ lý');
