@@ -669,3 +669,29 @@ test('an empty book enters the editor, keeps an active add dialog, and opens a p
     await expect(page.locator('[data-empty-book]')).toHaveCount(0);
     await expect(page.getByText('Chọn trang để tiếp tục', { exact: true })).toHaveCount(0);
 });
+test('shows a mouse-wheel scroll hint on the page strip from 2 pages onward and scrolls when overflowing', async ({
+    page,
+}, info) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await open(page, 'pages=0&start=edit');
+    await expect(page.getByText('Lăn chuột để cuộn danh sách trang', { exact: true })).toHaveCount(
+        0,
+    );
+
+    await open(page, 'pages=3');
+    await expect(
+        page.getByText('Lăn chuột để cuộn danh sách trang', { exact: true }),
+    ).toBeVisible();
+    await page.screenshot({ path: info.outputPath('page-strip-scroll-hint-3.png') });
+
+    await open(page, 'pages=20');
+    const hint = page.getByText('Lăn chuột để cuộn danh sách trang', { exact: true });
+    await expect(hint).toBeVisible();
+    const scroller = page.locator('[data-page-scroll]');
+    const before = await scroller.evaluate((el) => el.scrollLeft);
+    const box = await hint.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 320);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
+    await page.screenshot({ path: info.outputPath('page-strip-scroll-hint.png') });
+});

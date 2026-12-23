@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MoreHorizontal, Plus, X } from 'lucide-react';
-import { type DragEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type DragEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { cn } from '@/shared/lib/cn';
+import { HorizontalScrollHint, useHorizontalWheelScroll } from '@/shared/ui/HorizontalWheelHint';
 import { Button as ActionButton } from '@/shared/ui/primitives/button';
 import {
     Dialog,
@@ -77,7 +78,9 @@ export function PageStrip({
         return () => onAddingChange?.(false);
     }, [adding, onAddingChange]);
     const currentPageLink = useRef<HTMLAnchorElement>(null);
+    const regionRef = useRef<HTMLDivElement>(null);
     const pageScroll = useRef<HTMLElement>(null);
+    const scrollHintId = useId();
     const dragSession = useRef<{ id: string; ids: string[] } | null>(null);
     const dragX = useRef<number | null>(null);
     const suppressClickUntil = useRef(0);
@@ -143,35 +146,16 @@ export function PageStrip({
         );
         return next;
     }, []);
-    useEffect(() => {
-        const scroll = pageScroll.current;
-        const dock = scroll?.closest('nav');
-        if (!scroll || !dock) return;
-        const onWheel = (event: WheelEvent) => {
-            if (
-                event.defaultPrevented ||
-                event.ctrlKey ||
-                event.metaKey ||
-                scroll.scrollWidth <= scroll.clientWidth
-            )
-                return;
-            const delta =
-                Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-            if (!delta) return;
-            const unit =
-                event.deltaMode === WheelEvent.DOM_DELTA_LINE
-                    ? Number.parseFloat(getComputedStyle(scroll).lineHeight) || 16
-                    : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-                      ? scroll.clientWidth
-                      : 1;
-            event.preventDefault();
-            event.stopPropagation();
-            scroll.scrollLeft += delta * unit;
-            if (dragSession.current && dragX.current !== null) locateDrop(dragX.current);
-        };
-        dock.addEventListener('wheel', onWheel, { passive: false });
-        return () => dock.removeEventListener('wheel', onWheel);
+    const onWheelScroll = useCallback(() => {
+        if (dragSession.current && dragX.current !== null) locateDrop(dragX.current);
     }, [locateDrop]);
+    const { canScroll } = useHorizontalWheelScroll({
+        scrollRef: pageScroll,
+        wheelRef: regionRef,
+        onScroll: onWheelScroll,
+    });
+    const pageCount = listing.data?.length ?? 0;
+    const showScrollHint = canScroll || pageCount >= 2;
     useEffect(() => {
         if (dragLocked) clearDrag();
     }, [dragLocked, clearDrag]);
@@ -362,7 +346,10 @@ export function PageStrip({
     }
     const menuIndex = listing.data?.findIndex((page) => page.id === menu?.id) ?? -1;
     return (
-        <div className="page-strip-region pointer-events-auto relative w-max max-w-[min(100%,40rem)] rounded-2xl border border-border bg-surface p-2.5">
+        <div
+            ref={regionRef}
+            className="page-strip-region pointer-events-auto relative w-max max-w-[min(100%,40rem)] rounded-2xl border border-border bg-surface p-2.5"
+        >
             <nav
                 data-page-dragging={Boolean(draggingId)}
                 className="editor-page-dock flex min-w-0 max-w-full items-start gap-1"
@@ -372,6 +359,7 @@ export function PageStrip({
                     className="no-scrollbar m-0 flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-0 p-1 [&[hidden]]:hidden"
                     hidden={listing.data?.length === 0}
                     aria-label="Sắp xếp các trang"
+                    aria-describedby={showScrollHint ? scrollHintId : undefined}
                     data-page-scroll
                     ref={pageScroll}
                     onDragEnter={dragOver}
@@ -648,6 +636,7 @@ export function PageStrip({
                     </TooltipContent>
                 </Tooltip>
             </nav>
+            <HorizontalScrollHint id={scrollHintId} visible={showScrollHint} />
             {busy && (
                 <p
                     className="page-strip-feedback pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 m-0 -translate-x-1/2 whitespace-nowrap rounded-lg bg-surface px-3 py-2 text-muted-foreground text-xs shadow-sm"
