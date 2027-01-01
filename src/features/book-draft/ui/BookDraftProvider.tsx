@@ -8,6 +8,7 @@ import { flushPendingTextEdits } from '@/shared/lib/pending-text-edits';
 import { Button } from '@/shared/ui/Button';
 import { ConfirmationDialog } from '@/shared/ui/ConfirmationDialog';
 import { LoadingScreen } from '@/shared/ui/LoadingScreen';
+import { PageMessage } from '@/shared/ui/PageMessage';
 import { assetsApi } from '../../assets';
 import { uploadFile } from '../../assets/api/upload-file';
 import { runAssetUpload } from '../../assets/model/upload';
@@ -188,16 +189,17 @@ export function BookDraftProvider({ bookId, children }: { bookId: string; childr
 }
 function DraftLoadError({ state, retry }: { state: DraftState; retry: () => void }) {
     return (
-        <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
-            <h1 className="text-xl">Chưa mở được bản nháp</h1>
-            <p className="text-muted-foreground">{state.error}</p>
-            <div className="flex gap-3">
-                <Button onClick={retry}>Thử lại</Button>
-                <Button variant="outline" asChild>
-                    <Link to="/books">Về Studio</Link>
-                </Button>
-            </div>
-        </div>
+        <PageMessage
+            scene="offline"
+            title="Chưa mở được bản nháp"
+            description={state.error}
+            className="min-h-dvh px-6"
+        >
+            <Button onClick={retry}>Thử lại</Button>
+            <Button variant="outline" asChild>
+                <Link to="/books">Về Studio</Link>
+            </Button>
+        </PageMessage>
     );
 }
 
@@ -205,7 +207,17 @@ export function BookDraftRoute() {
     const { bookId = '' } = useParams(),
         { user } = useAuth();
     if (!IdSchema.safeParse(bookId).success)
-        return <div className="p-8">Đường dẫn sách không hợp lệ.</div>;
+        return (
+            <PageMessage
+                scene="search"
+                title="Đường dẫn sách không hợp lệ."
+                className="min-h-dvh px-6"
+            >
+                <Button asChild>
+                    <Link to="/books">Về sách của tôi</Link>
+                </Button>
+            </PageMessage>
+        );
     return (
         <BookDraftProvider key={`${user?.id}-${bookId}`} bookId={bookId}>
             <Outlet />

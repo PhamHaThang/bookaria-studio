@@ -19,6 +19,7 @@ import type { ModerationItem } from '@/shared/contracts/dto.schema';
 import type { ReportReason } from '@/shared/contracts/enums.schema';
 import { cn } from '@/shared/lib/cn';
 import { Badge } from '@/shared/ui/Badge';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { Button } from '@/shared/ui/Button';
 import { SearchFilter, SelectFilter } from '@/shared/ui/LiveFilters';
 import { LoadingState } from '@/shared/ui/LoadingState';
@@ -878,8 +879,14 @@ export function AdminBooksPage() {
                             ))}
                         </ul>
                     ) : (
-                        <Empty className="empty-state px-5 py-16">
+                        <Empty className="empty-state px-5 py-8">
                             <EmptyHeader>
+                                <BokiIllustration
+                                    scene={
+                                        query.q || query.visibility !== 'ALL' ? 'search' : 'books'
+                                    }
+                                    className="w-36 sm:w-40"
+                                />
                                 <EmptyTitle>
                                     <h2>Không có sách phù hợp</h2>
                                 </EmptyTitle>

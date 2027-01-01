@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/Button';
 import { ConfirmationDialog } from '@/shared/ui/ConfirmationDialog';
 import { FormSelect } from '@/shared/ui/FormSelect';
 import { LoadingState } from '@/shared/ui/LoadingState';
+import { PageMessage } from '@/shared/ui/PageMessage';
 import { AlertDialogAction, AlertDialogCancel } from '@/shared/ui/primitives/alert-dialog';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
 import { Input } from '@/shared/ui/primitives/input';
@@ -245,10 +246,11 @@ export function AdminUserDetailPage() {
     });
     if (!valid)
         return (
-            <>
-                <h1>Không tìm thấy người dùng</h1>
-                <Link to="/admin/users">Về danh sách người dùng</Link>
-            </>
+            <PageMessage scene="search" title="Không tìm thấy người dùng">
+                <Button asChild>
+                    <Link to="/admin/users">Về danh sách người dùng</Link>
+                </Button>
+            </PageMessage>
         );
     return (
         <>

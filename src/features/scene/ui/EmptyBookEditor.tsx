@@ -1,17 +1,12 @@
-import { ChevronDown, FileText, Plus, Save, Send, Share2, Upload } from 'lucide-react';
+import { ChevronDown, FileText, Save, Send, Share2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { BookariaLogo } from '@/shared/ui/BookariaLogo';
 import { ConfirmationDialog } from '@/shared/ui/ConfirmationDialog';
 import { Feedback } from '@/shared/ui/Feedback';
 import { Button as ActionButton } from '@/shared/ui/primitives/button';
-import {
-    Empty,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from '@/shared/ui/primitives/empty';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/shared/ui/primitives/empty';
 import { Separator } from '@/shared/ui/primitives/separator';
 import { ThemeSwitcher } from '@/shared/ui/ThemeSwitcher';
 import type { BookDetail } from '../../../shared/contracts/dto.schema';
@@ -338,22 +333,11 @@ export function EmptyBookEditor({ book }: { book: BookDetail }) {
                     data-inspector-visible="false"
                 >
                     <Empty
-                        className="min-h-0 gap-7 px-8 pt-8 pb-[calc(var(--canvas-hints-height)_+_128px)]"
+                        className="min-h-0 gap-4 px-8 pt-8 pb-[calc(var(--canvas-hints-height)_+_128px)]"
                         role="region"
                         aria-labelledby="empty-book-heading"
                     >
-                        <EmptyMedia className="mb-0" aria-hidden="true">
-                            <div
-                                className="flex max-h-40 w-28 flex-col items-center justify-center gap-5 rounded-lg border border-border bg-surface px-5 py-6"
-                                style={{ aspectRatio: 1 / book.pageAspect }}
-                            >
-                                <Plus className="size-7 text-muted-foreground" strokeWidth={1.5} />
-                                <div className="flex w-full flex-col gap-2">
-                                    <span className="h-1 w-full rounded-sm bg-border" />
-                                    <span className="h-1 w-3/4 rounded-sm bg-border" />
-                                </div>
-                            </div>
-                        </EmptyMedia>
+                        <BokiIllustration scene="books" className="w-36 sm:w-44" />
                         <EmptyHeader className="max-w-96 gap-3">
                             <EmptyTitle className="text-2xl">
                                 <h2 id="empty-book-heading">Sách chưa có trang</h2>

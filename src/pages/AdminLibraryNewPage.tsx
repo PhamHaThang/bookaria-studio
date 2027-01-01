@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Check, Share2, UploadCloud } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { libraryFields, readLibrarySearch } from '../features/admin/library-model';
 import {
     LibraryConfirm,
@@ -296,8 +297,12 @@ export function AdminLibraryNewPage() {
                             })}
                         </ul>
                     ) : (
-                        <Empty className="empty-state px-5 py-16">
+                        <Empty className="empty-state px-5 py-8">
                             <EmptyHeader>
+                                <BokiIllustration
+                                    scene={query.q ? 'search' : 'assets'}
+                                    className="w-36 sm:w-40"
+                                />
                                 <EmptyTitle>
                                     <h2>Chưa có tài nguyên phù hợp</h2>
                                 </EmptyTitle>

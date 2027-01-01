@@ -3,6 +3,7 @@ import { Folder, FolderTree, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { CategoryCreateModal } from '../features/admin';
 import { CategoryEditDialog } from '../features/admin/components/CategoryEditDialog';
 import { libraryApi, useLibraryAction, WriteFeedback } from '../features/admin/library-ui';
@@ -296,8 +297,9 @@ export function AdminCategoriesPage() {
                             ))}
                         </ul>
                     ) : (
-                        <Empty className="empty-state px-5 py-16">
+                        <Empty className="empty-state px-5 py-8">
                             <EmptyHeader>
+                                <BokiIllustration scene="search" className="w-36 sm:w-40" />
                                 <EmptyTitle>
                                     <h2>Chưa có danh mục phù hợp</h2>
                                 </EmptyTitle>

@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, ChevronRight, SearchX } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BookStatusBadge } from '@/features/books/ui/BookStatusBadge';
 import { BookStatusFilter } from '@/features/books/ui/BookStatusFilter';
 import { readStatsRange } from '@/features/stats';
 import { BookStatsDialog } from '@/features/stats/BookStatsDialog';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { BookCoverImage } from '@/shared/ui/BookCoverImage';
 import { Button } from '@/shared/ui/Button';
 import { SearchFilter } from '@/shared/ui/LiveFilters';
@@ -15,7 +16,6 @@ import {
     EmptyContent,
     EmptyDescription,
     EmptyHeader,
-    EmptyMedia,
     EmptyTitle,
 } from '@/shared/ui/primitives/empty';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
@@ -150,13 +150,7 @@ export function StatsBooksPage() {
                     ) : (
                         <Empty className="empty-state px-5 py-16 max-[760px]:px-3 max-[760px]:py-12">
                             <EmptyHeader>
-                                <EmptyMedia>
-                                    {hasFilters ? (
-                                        <SearchX aria-hidden="true" />
-                                    ) : (
-                                        <BookOpen aria-hidden="true" />
-                                    )}
-                                </EmptyMedia>
+                                <BokiIllustration scene={hasFilters ? 'search' : 'books'} />
                                 <EmptyTitle>
                                     <h2>
                                         {hasFilters

@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import {
     BookOpen,
-    BookX,
     Copy,
     FileText,
     Globe2,
@@ -22,6 +21,7 @@ import { SlugSchema } from '@/shared/contracts/common.schema';
 import type { PublicBook } from '@/shared/contracts/dto.schema';
 import { formatBytes, formatDate } from '@/shared/lib/format';
 import { Alert } from '@/shared/ui/Alert';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { BookCoverImage } from '@/shared/ui/BookCoverImage';
 import { Button } from '@/shared/ui/Button';
 import { PdfReaderButton } from '@/shared/ui/pdf-reader/PdfReaderButton';
@@ -38,7 +38,6 @@ import {
     EmptyContent,
     EmptyDescription,
     EmptyHeader,
-    EmptyMedia,
     EmptyTitle,
 } from '@/shared/ui/primitives/empty';
 import { Skeleton } from '@/shared/ui/primitives/skeleton';
@@ -124,13 +123,10 @@ function BookDialog({ slug, onClose }: { slug: string; onClose: () => void }) {
                         <DialogTitle className="px-1 pr-12">Thông tin sách</DialogTitle>
                         <Empty className="min-h-64 border-0 p-4">
                             <EmptyHeader>
-                                <EmptyMedia variant="icon">
-                                    {unavailable ? (
-                                        <BookX aria-hidden="true" />
-                                    ) : (
-                                        <BookOpen aria-hidden="true" />
-                                    )}
-                                </EmptyMedia>
+                                <BokiIllustration
+                                    scene={unavailable ? 'search' : 'offline'}
+                                    className="w-36 sm:w-44"
+                                />
                                 <EmptyTitle>
                                     {unavailable
                                         ? 'Sách hiện không khả dụng'

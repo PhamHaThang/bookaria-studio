@@ -1,17 +1,16 @@
-import { LogIn } from 'lucide-react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AssetCardGridSkeleton } from '@/features/assets/ui/AssetCardGrid';
 import { AssetCatalog } from '@/features/assets/ui/AssetCatalog';
 import { useAuth } from '@/features/auth';
 import { requireEmailVerification } from '@/features/auth/model/dialog';
 import { AuthDialogLink } from '@/features/auth/ui/AuthDialogLink';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { Button } from '@/shared/ui/Button';
 import {
     Empty,
     EmptyContent,
     EmptyDescription,
     EmptyHeader,
-    EmptyMedia,
     EmptyTitle,
 } from '@/shared/ui/primitives/empty';
 
@@ -38,9 +37,7 @@ export function ExploreAssetsPage() {
             ) : (
                 <Empty className="gap-5 px-4 py-9 sm:py-12">
                     <EmptyHeader>
-                        <EmptyMedia variant="icon" className="mb-2 size-12 rounded-xl">
-                            <LogIn className="size-6" aria-hidden="true" />
-                        </EmptyMedia>
+                        <BokiIllustration scene="access" />
                         <EmptyTitle>
                             <h2>Đăng nhập để xem thư viện</h2>
                         </EmptyTitle>

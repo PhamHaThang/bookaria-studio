@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { LoadingScreen } from '@/shared/ui/LoadingScreen';
+import { PageMessage } from '@/shared/ui/PageMessage';
 import { Spinner } from '@/shared/ui/primitives/spinner';
 import { assetsApi } from '../features/assets';
 import { uploadFile } from '../features/assets/api/upload-file';
@@ -313,9 +314,12 @@ function PageDetailContent({ bookId, pageId }: { bookId: string; pageId: string 
     const problem = (!book.data && book.error) || (!page && detail.error);
     if (problem)
         return (
-            <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-                <h1>Chưa mở được editor</h1>
-                <Feedback error={errorMessage(problem)} errorMode="toast" />
+            <PageMessage
+                scene="offline"
+                title="Chưa mở được editor"
+                className="min-h-dvh px-6"
+                description={<span role="alert">{errorMessage(problem)}</span>}
+            >
                 <Button
                     onClick={() => {
                         void detail.refetch();
@@ -324,8 +328,10 @@ function PageDetailContent({ bookId, pageId }: { bookId: string; pageId: string 
                 >
                     Thử lại
                 </Button>
-                <Link to="/books">Về Studio</Link>
-            </div>
+                <Button variant="secondary" asChild>
+                    <Link to="/books">Về Studio</Link>
+                </Button>
+            </PageMessage>
         );
     const fallbackPage =
         !page &&

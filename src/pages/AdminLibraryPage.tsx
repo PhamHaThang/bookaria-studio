@@ -46,6 +46,7 @@ import type { Asset } from '@/shared/contracts/dto.schema';
 import { cn } from '@/shared/lib/cn';
 import { formatBytes } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/Badge';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { Button } from '@/shared/ui/Button';
 import { Feedback } from '@/shared/ui/Feedback';
 import { SearchFilter, SelectFilter } from '@/shared/ui/LiveFilters';
@@ -612,8 +613,16 @@ export function AdminLibraryPage() {
                             ))}
                         </ul>
                     ) : (
-                        <Empty className="empty-state px-5 py-16">
+                        <Empty className="empty-state px-5 py-8">
                             <EmptyHeader>
+                                <BokiIllustration
+                                    scene={
+                                        query.q || query.type || query.categoryId
+                                            ? 'search'
+                                            : 'assets'
+                                    }
+                                    className="w-36 sm:w-40"
+                                />
                                 <EmptyTitle>
                                     <h2>Không có tài nguyên phù hợp</h2>
                                 </EmptyTitle>

@@ -19,6 +19,7 @@ import { BookariaLogo, bookariaLogoLinkStyles } from '@/shared/ui/BookariaLogo';
 import { Button } from '@/shared/ui/Button';
 import { LoadingBoundary } from '@/shared/ui/LoadingBoundary';
 import { LoadingScreen } from '@/shared/ui/LoadingScreen';
+import { PageMessage } from '@/shared/ui/PageMessage';
 import {
     Sidebar,
     SidebarContent,
@@ -208,14 +209,14 @@ function AdminWorkspace() {
 
 export function AdminNotFoundPage() {
     return (
-        <section className="max-w-180 py-8">
-            <h1>Không tìm thấy trang quản trị</h1>
-            <p className="text-muted-foreground">
-                Liên kết có thể đã thay đổi. Bạn có thể trở về trang tổng quan để tiếp tục.
-            </p>
+        <PageMessage
+            scene="missing"
+            title="Không tìm thấy trang quản trị"
+            description="Liên kết có thể đã thay đổi."
+        >
             <Button asChild>
                 <Link to="/admin">Về tổng quan</Link>
             </Button>
-        </section>
+        </PageMessage>
     );
 }

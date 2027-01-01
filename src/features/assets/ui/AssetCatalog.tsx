@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderOpen, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Link,
@@ -26,6 +26,7 @@ import type { ListAssetsQuery, ModelGeneration } from '@/shared/contracts/api/as
 import { IdSchema } from '@/shared/contracts/common.schema';
 import type { Asset, AssetCategory } from '@/shared/contracts/dto.schema';
 import { cn } from '@/shared/lib/cn';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { Button } from '@/shared/ui/Button';
 import { Feedback } from '@/shared/ui/Feedback';
 import { FilterBar } from '@/shared/ui/FilterBar';
@@ -37,7 +38,6 @@ import {
     EmptyContent,
     EmptyDescription,
     EmptyHeader,
-    EmptyMedia,
     EmptyTitle,
 } from '@/shared/ui/primitives/empty';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
@@ -451,12 +451,9 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                     {library && assets.length === 0 ? (
                         <Empty className="min-h-48 gap-5 px-4 py-9 sm:min-h-70 sm:py-12">
                             <EmptyHeader className="gap-2">
-                                <EmptyMedia>
-                                    <FolderOpen
-                                        aria-hidden="true"
-                                        className="size-10 text-muted-foreground"
-                                    />
-                                </EmptyMedia>
+                                <BokiIllustration
+                                    scene={filtered || query.type ? 'search' : 'assets'}
+                                />
                                 <EmptyTitle>
                                     <h2>
                                         {filtered
@@ -536,14 +533,11 @@ export function AssetCatalog({ scope }: { scope: 'mine' | 'library' }) {
                             <AssetCardGrid assets={assets} busy={updating} onPreview={setPreview} />
                         </div>
                     ) : assets.length === 0 && generating.length === 0 ? (
-                        <Empty className="empty-state px-5 py-16 max-[760px]:px-3 max-[760px]:py-12">
+                        <Empty className="empty-state px-5 py-8 max-[760px]:px-3 sm:py-10">
                             <EmptyHeader>
-                                <EmptyMedia>
-                                    <FolderOpen
-                                        aria-hidden="true"
-                                        className="size-10 text-muted-foreground"
-                                    />
-                                </EmptyMedia>
+                                <BokiIllustration
+                                    scene={filtered || query.type ? 'search' : 'assets'}
+                                />
                                 <EmptyTitle>
                                     <h2>
                                         {filtered

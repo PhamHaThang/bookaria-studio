@@ -1,11 +1,12 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { BookOpen, CircleAlert, SlidersHorizontal, X } from 'lucide-react';
+import { SlidersHorizontal, X } from 'lucide-react';
 import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { libraryAssetLocation } from '@/features/assets/model/search';
 import { BOOK_LANGUAGES, bookLanguageOptions } from '@/features/books/model/languages';
 import { BookTopicField } from '@/features/books/ui/BookTopicField';
 import { BOOK_AGE_MAX } from '@/shared/contracts/common.schema';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { Button } from '@/shared/ui/Button';
 import { FormSelect } from '@/shared/ui/FormSelect';
 import { SearchFilter, SelectFilter } from '@/shared/ui/LiveFilters';
@@ -15,7 +16,6 @@ import {
     EmptyContent,
     EmptyDescription,
     EmptyHeader,
-    EmptyMedia,
     EmptyTitle,
 } from '@/shared/ui/primitives/empty';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
@@ -274,11 +274,11 @@ function ExploreBooks() {
                 ) : listing.isError ? (
                     <Empty className="min-h-64 bg-muted px-5 py-12">
                         <EmptyHeader>
+                            <BokiIllustration scene="offline" />
                             <EmptyTitle>
                                 <h3>Chưa tải được sách</h3>
                             </EmptyTitle>
                         </EmptyHeader>
-                        <CircleAlert aria-hidden="true" className="size-6 text-destructive" />
                         <Feedback error={errorMessage(listing.error)} />
                         <EmptyContent>
                             <Button type="button" onClick={() => void listing.refetch()}>
@@ -300,12 +300,7 @@ function ExploreBooks() {
                 ) : (
                     <Empty className="min-h-70 gap-5 px-4 py-9 sm:min-h-80 sm:py-12">
                         <EmptyHeader className="gap-2">
-                            <EmptyMedia>
-                                <BookOpen
-                                    aria-hidden="true"
-                                    className="size-10 text-muted-foreground"
-                                />
-                            </EmptyMedia>
+                            <BokiIllustration scene={filtered ? 'search' : 'books'} />
                             <EmptyTitle>
                                 <h3>
                                     {filtered

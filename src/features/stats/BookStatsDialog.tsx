@@ -6,6 +6,7 @@ import { bookKeys, booksApi } from '@/features/books';
 import { errorMessage } from '@/shared/api/errors';
 import { StatsRangeSchema } from '@/shared/contracts/api/books.schema';
 import { IdSchema } from '@/shared/contracts/common.schema';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { BookCoverImage } from '@/shared/ui/BookCoverImage';
 import { Button } from '@/shared/ui/Button';
 import { Feedback } from '@/shared/ui/Feedback';
@@ -134,8 +135,18 @@ export function BookStatsDialog({
                     )}
                 </DialogHeader>
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sm:py-3.5">
+                    {!valid && (
+                        <div className="flex flex-col items-center gap-3 py-6">
+                            <BokiIllustration scene="search" className="w-32 sm:w-36" />
+                            <Button variant="outline" onClick={onClose}>
+                                Quay lại
+                            </Button>
+                        </div>
+                    )}
                     {valid && failed && (
-                        <div className="flex flex-col items-start gap-4 py-6">
+                        <div className="flex flex-col items-center gap-3 py-6">
+                            <BokiIllustration scene="offline" className="w-32 sm:w-36" />
+                            <p className="m-0 font-medium">Chưa tải được thống kê</p>
                             <Feedback
                                 error={errorMessage(detail.error || stats.error)}
                                 errorMode="toast"

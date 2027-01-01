@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { PageMessage } from '@/shared/ui/PageMessage';
 import { libraryChanges, libraryFields } from '../features/admin/library-model';
 import {
     LibraryConfirm,
@@ -213,12 +214,11 @@ export function AdminLibraryDetailPage() {
 
     if (!valid) {
         return (
-            <div className="mx-auto max-w-4xl space-y-4 p-6">
-                <h1 className="font-semibold text-foreground text-xl">Không tìm thấy tài nguyên</h1>
+            <PageMessage scene="search" title="Không tìm thấy tài nguyên">
                 <Button variant="secondary" asChild>
                     <Link to="/admin/library">Về thư viện</Link>
                 </Button>
-            </div>
+            </PageMessage>
         );
     }
 

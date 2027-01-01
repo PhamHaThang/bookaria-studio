@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Badge } from '@/shared/ui/Badge';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { BookCoverImage } from '@/shared/ui/BookCoverImage';
 import { Button } from '@/shared/ui/Button';
 import { ConfirmationDialog } from '@/shared/ui/ConfirmationDialog';
@@ -24,7 +25,6 @@ import {
     EmptyContent,
     EmptyDescription,
     EmptyHeader,
-    EmptyMedia,
     EmptyTitle,
 } from '@/shared/ui/primitives/empty';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
@@ -289,12 +289,7 @@ export function BooksPage() {
             {listing.isSuccess && books.length === 0 && (
                 <Empty className="py-12">
                     <EmptyHeader>
-                        <EmptyMedia>
-                            <BookOpen
-                                aria-hidden="true"
-                                className="size-10 text-muted-foreground"
-                            />
-                        </EmptyMedia>
+                        <BokiIllustration scene={hasFilters ? 'search' : 'books'} />
                         <EmptyTitle>
                             <h2>
                                 {hasFilters ? 'Không tìm thấy sách phù hợp' : 'Bạn chưa có sách'}

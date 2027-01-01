@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CircleAlert, Library, RefreshCw } from 'lucide-react';
+import { Library, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { useAuth } from '../features/auth';
 import { useBookDraft } from '../features/book-draft/ui/book-draft-context';
 import { bookKeys, booksApi } from '../features/books';
@@ -16,7 +17,6 @@ import {
     EmptyContent,
     EmptyDescription,
     EmptyHeader,
-    EmptyMedia,
     EmptyTitle,
 } from '../shared/ui/primitives/empty';
 import { Spinner } from '../shared/ui/primitives/spinner';
@@ -54,13 +54,7 @@ function BookEditorContent({ bookId }: { bookId: string }) {
                 </Link>
                 <Empty className="max-w-xl gap-8 p-0">
                     <EmptyHeader className="gap-5">
-                        <EmptyMedia className="relative mb-1" aria-hidden="true">
-                            <BookOpen className="size-16" strokeWidth={1.25} />
-                            <CircleAlert
-                                className="absolute -right-2 -bottom-1 size-7 bg-surface text-destructive"
-                                strokeWidth={1.5}
-                            />
-                        </EmptyMedia>
+                        <BokiIllustration scene={valid ? 'offline' : 'search'} />
                         <EmptyTitle>
                             <h1 id="editor-error-heading">Chưa mở được editor</h1>
                         </EmptyTitle>

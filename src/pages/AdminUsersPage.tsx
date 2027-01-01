@@ -16,6 +16,7 @@ import { errorMessage } from '@/shared/api/errors';
 import type { AdminUser } from '@/shared/contracts/dto.schema';
 import { cn } from '@/shared/lib/cn';
 import { Badge } from '@/shared/ui/Badge';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { Button } from '@/shared/ui/Button';
 import { SearchFilter, SelectFilter } from '@/shared/ui/LiveFilters';
 import { LoadingState } from '@/shared/ui/LoadingState';
@@ -498,8 +499,9 @@ export function AdminUsersPage() {
                             ))}
                         </ul>
                     ) : (
-                        <Empty className="empty-state px-5 py-16">
+                        <Empty className="empty-state px-5 py-8">
                             <EmptyHeader>
+                                <BokiIllustration scene="search" className="w-36 sm:w-40" />
                                 <EmptyTitle>
                                     <h2>Không tìm thấy tài khoản phù hợp</h2>
                                 </EmptyTitle>

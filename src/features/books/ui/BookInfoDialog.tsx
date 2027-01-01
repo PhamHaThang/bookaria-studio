@@ -3,6 +3,7 @@ import { ImagePlus, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { optimizeBookCover } from '@/shared/lib/image-file';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { BookCoverImage } from '@/shared/ui/BookCoverImage';
 import { errorMessage } from '../../../shared/api/errors';
 import { IdSchema } from '../../../shared/contracts/common.schema';
@@ -281,13 +282,20 @@ export function BookInfoDialog({
                     </ActionButton>
                     <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-7 pb-6 [overscroll-behavior:contain] [scrollbar-color:var(--border-input)_var(--bg-surface)] [scrollbar-width:thin]">
                         {!valid && (
-                            <Feedback error="Đường dẫn sách không hợp lệ." errorMode="toast" />
+                            <div className="flex flex-col items-center gap-3 py-4">
+                                <BokiIllustration scene="search" className="w-32 sm:w-36" />
+                                <p className="m-0 text-muted-foreground text-sm">
+                                    Đường dẫn sách không hợp lệ.
+                                </p>
+                            </div>
                         )}
                         {valid && detail.isPending && (
                             <LoadingState layout="profile">Đang tải thông tin sách…</LoadingState>
                         )}
                         {detail.isError && (
-                            <div>
+                            <div className="flex flex-col items-center gap-3 py-4">
+                                <BokiIllustration scene="offline" className="w-32 sm:w-36" />
+                                <p className="m-0 font-medium">Chưa tải được thông tin sách</p>
                                 <Feedback error={errorMessage(detail.error)} errorMode="toast" />
                                 <Button
                                     variant="secondary"
@@ -417,17 +425,14 @@ export function BookInfoDialog({
                     <Separator className="h-px w-full" />
                     <footer className="flex justify-end gap-3 px-7 py-5">
                         <Button variant="secondary" disabled={busy} onClick={close}>
-                            Hủy
+                            {book ? 'Hủy' : 'Đóng'}
                         </Button>
-                        <Button
-                            type="submit"
-                            form={formId}
-                            disabled={busy || !book}
-                            aria-busy={busy}
-                        >
-                            {busy && <Spinner data-icon="inline-start" />}
-                            {busy ? 'Đang lưu…' : 'Lưu thông tin sách'}
-                        </Button>
+                        {book && (
+                            <Button type="submit" form={formId} disabled={busy} aria-busy={busy}>
+                                {busy && <Spinner data-icon="inline-start" />}
+                                {busy ? 'Đang lưu…' : 'Lưu thông tin sách'}
+                            </Button>
+                        )}
                     </footer>
                 </DialogContent>
             </Dialog>

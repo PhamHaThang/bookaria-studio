@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
-import { BookOpen, Building2, UserRound, UserRoundX } from 'lucide-react';
-import { useParams } from 'react-router-dom';
+import { Building2 } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
 import { discoveryApi } from '@/features/discovery';
 import { PublicBooks, PublicBooksSkeleton } from '@/features/discovery/PublicBooks';
 import { errorMessage } from '@/shared/api/errors';
 import { IdSchema } from '@/shared/contracts/common.schema';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { Button } from '@/shared/ui/Button';
 import { Feedback } from '@/shared/ui/Feedback';
 import { Avatar, AvatarFallback, AvatarImage } from '@/shared/ui/primitives/avatar';
@@ -14,7 +15,6 @@ import {
     EmptyContent,
     EmptyDescription,
     EmptyHeader,
-    EmptyMedia,
     EmptyTitle,
 } from '@/shared/ui/primitives/empty';
 import { Skeleton } from '@/shared/ui/primitives/skeleton';
@@ -43,13 +43,7 @@ export function AuthorPage() {
             {notFound || profile.isError ? (
                 <Empty className="min-h-64 rounded-[var(--radius-card)] bg-muted px-5 py-12 sm:min-h-80">
                     <EmptyHeader>
-                        <EmptyMedia className="mb-1 size-14 rounded-full bg-surface">
-                            {notFound ? (
-                                <UserRoundX aria-hidden="true" className="size-6" />
-                            ) : (
-                                <UserRound aria-hidden="true" className="size-6" />
-                            )}
-                        </EmptyMedia>
+                        <BokiIllustration scene={notFound ? 'search' : 'offline'} />
                         <EmptyTitle>
                             <h1 className="m-0 text-inherit">
                                 {notFound
@@ -63,7 +57,13 @@ export function AuthorPage() {
                             </EmptyDescription>
                         )}
                     </EmptyHeader>
-                    {!notFound && (
+                    {notFound ? (
+                        <EmptyContent>
+                            <Button asChild>
+                                <Link to="/library">Khám phá sách</Link>
+                            </Button>
+                        </EmptyContent>
+                    ) : (
                         <>
                             <Feedback error={errorMessage(profile.error)} />
                             <EmptyContent>
@@ -141,9 +141,7 @@ export function AuthorPage() {
                         ) : (
                             <Empty className="min-h-62 sm:min-h-80">
                                 <EmptyHeader>
-                                    <EmptyMedia variant="icon">
-                                        <BookOpen aria-hidden="true" />
-                                    </EmptyMedia>
+                                    <BokiIllustration scene="books" />
                                     <EmptyTitle className="text-lg">
                                         <h3>Tác giả chưa có sách công khai</h3>
                                     </EmptyTitle>

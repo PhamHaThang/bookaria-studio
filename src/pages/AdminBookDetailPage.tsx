@@ -16,6 +16,7 @@ import { Button } from '@/shared/ui/Button';
 import { ConfirmationDialog } from '@/shared/ui/ConfirmationDialog';
 import { FormSelect } from '@/shared/ui/FormSelect';
 import { LoadingState } from '@/shared/ui/LoadingState';
+import { PageMessage } from '@/shared/ui/PageMessage';
 import { AlertDialogAction, AlertDialogCancel } from '@/shared/ui/primitives/alert-dialog';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/primitives/field';
 import { Textarea } from '@/shared/ui/primitives/textarea';
@@ -268,15 +269,15 @@ export function AdminBookDetailPage() {
 
     if (!valid) {
         return (
-            <div className="mx-auto max-w-6xl space-y-4 p-6">
-                <h1 className="font-semibold text-2xl text-foreground">Không tìm thấy sách</h1>
-                <p className="text-muted-foreground text-sm">
-                    Mã định danh sách không hợp lệ hoặc đã bị thay đổi.
-                </p>
+            <PageMessage
+                scene="search"
+                title="Không tìm thấy sách"
+                description="Mã định danh sách không hợp lệ hoặc đã bị thay đổi."
+            >
                 <Button variant="outline" asChild>
                     <Link to="/admin/books">Về tra cứu sách</Link>
                 </Button>
-            </div>
+            </PageMessage>
         );
     }
 

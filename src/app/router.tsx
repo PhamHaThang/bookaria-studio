@@ -16,6 +16,7 @@ import { Button } from '@/shared/ui/Button';
 import { FloatingScrollToTop } from '@/shared/ui/FloatingScrollToTop';
 import { LoadingBoundary } from '@/shared/ui/LoadingBoundary';
 import { LoadingScreen } from '@/shared/ui/LoadingScreen';
+import { PageMessage } from '@/shared/ui/PageMessage';
 import { RequireSession, SessionBoundary, useAuth } from '../features/auth';
 import { AuthDialog, LegacyAuthRoute } from '../features/auth/ui/AuthDialog';
 import { RequireVerifiedEmail } from '../features/auth/ui/SessionBoundary';
@@ -217,13 +218,13 @@ function RouteErrorPage() {
     return (
         <LoadingBoundary fullScreen>
             <main id="main" className="grid min-h-dvh place-items-center bg-background px-6 py-12">
-                <div className="max-w-sm text-center">
-                    <h1 className="m-0 font-semibold text-2xl">Không mở được trang</h1>
-                    <p className="mt-3 mb-6 text-muted-foreground text-sm">
-                        Hãy tải lại để mở trang này.
-                    </p>
+                <PageMessage
+                    scene="offline"
+                    title="Không mở được trang"
+                    description="Hãy tải lại để mở trang này."
+                >
                     <Button onClick={() => window.location.reload()}>Tải lại trang</Button>
-                </div>
+                </PageMessage>
             </main>
         </LoadingBoundary>
     );

@@ -3,7 +3,10 @@ import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '@/shared/api/errors';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
+import { Button } from '@/shared/ui/Button';
 import { LoadingScreen } from '@/shared/ui/LoadingScreen';
+import { PageMessage } from '@/shared/ui/PageMessage';
 import { RetryNotice } from '@/shared/ui/RetryNotice';
 import { useAuth } from '../auth';
 import { adminApi, adminKeys } from './index';
@@ -26,7 +29,8 @@ function AdminGate({ actor, children }: { actor: string; children: ReactNode }) 
     if (gate.isError)
         return (
             <main id="main" className="mx-auto w-full max-w-xl px-4 py-12 sm:px-6 sm:py-16">
-                <h1 className="mt-0 mb-4 font-semibold text-2xl tracking-tight">
+                <BokiIllustration scene="offline" />
+                <h1 className="mt-3 mb-4 text-center font-semibold text-2xl tracking-tight">
                     Chưa mở được khu vực quản trị
                 </h1>
                 <RetryNotice
@@ -52,9 +56,15 @@ export function AdminAccess({ children }: { children: ReactNode }) {
     if (user?.role !== 'ADMIN')
         return (
             <main id="main" className="mx-auto max-w-180 px-8 py-12">
-                <h1>Bạn không có quyền quản trị</h1>
-                <p>Khu vực này dành cho quản trị viên.</p>
-                <Link to="/books">Về sách của tôi</Link>
+                <PageMessage
+                    scene="access"
+                    title="Bạn không có quyền quản trị"
+                    description="Khu vực này dành cho quản trị viên."
+                >
+                    <Button asChild>
+                        <Link to="/books">Về sách của tôi</Link>
+                    </Button>
+                </PageMessage>
             </main>
         );
     return (

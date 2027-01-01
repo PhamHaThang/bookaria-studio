@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArchiveRestore, ArrowRight, Clock3, Trash2 } from 'lucide-react';
+import { ArchiveRestore, ArrowRight, Clock3 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
@@ -9,6 +9,7 @@ import { BookStatusFilter } from '@/features/books/ui/BookStatusFilter';
 import { errorMessage } from '@/shared/api/errors';
 import { formatDate } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/Badge';
+import { BokiIllustration } from '@/shared/ui/BokiIllustration';
 import { BookCoverImage } from '@/shared/ui/BookCoverImage';
 import { Button } from '@/shared/ui/Button';
 import { Feedback } from '@/shared/ui/Feedback';
@@ -19,7 +20,6 @@ import {
     EmptyContent,
     EmptyDescription,
     EmptyHeader,
-    EmptyMedia,
     EmptyTitle,
 } from '@/shared/ui/primitives/empty';
 import { Spinner } from '@/shared/ui/primitives/spinner';
@@ -160,9 +160,7 @@ export function TrashPage() {
             {listing.isSuccess && meta?.total === 0 && (
                 <Empty className="py-14">
                     <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <Trash2 aria-hidden="true" />
-                        </EmptyMedia>
+                        <BokiIllustration scene={status ? 'search' : 'trash'} />
                         <EmptyTitle>
                             <h2>
                                 {status ? 'Chưa có sách ở trạng thái này' : 'Thùng rác đang trống'}
