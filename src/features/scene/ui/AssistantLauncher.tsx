@@ -1,3 +1,4 @@
+import { Wrench } from 'lucide-react';
 import { type Ref, useEffect, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { Boki } from '@/shared/ui/Boki';
@@ -9,6 +10,7 @@ export function AssistantLauncher({
     ref,
     open,
     disabled,
+    maintenance = false,
     className,
     onToggle,
     reaction,
@@ -16,6 +18,7 @@ export function AssistantLauncher({
     ref: Ref<HTMLButtonElement>;
     open: boolean;
     disabled: boolean;
+    maintenance?: boolean;
     className?: string;
     onToggle: () => void;
     reaction?: LauncherReaction;
@@ -54,17 +57,22 @@ export function AssistantLauncher({
             : attentive
               ? 'hover'
               : 'idle';
+    const label = open
+        ? 'Thu gọn trợ lý AI'
+        : maintenance
+          ? 'Trợ lý Boki (Đang bảo trì)'
+          : 'Trợ lý Boki';
     return (
         <button
             ref={ref}
             type="button"
             data-assistant-launcher
-            aria-label={open ? 'Thu gọn trợ lý AI' : 'Trợ lý Boki'}
-            title={open ? 'Thu gọn trợ lý AI' : 'Trợ lý Boki'}
+            aria-label={label}
+            title={label}
             aria-expanded={open}
             disabled={disabled}
             className={cn(
-                'pointer-events-auto inline-flex size-16 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-foreground shadow-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50',
+                'pointer-events-auto relative inline-flex size-16 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-foreground shadow-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50',
                 className,
             )}
             onPointerEnter={(event) => {
@@ -106,6 +114,15 @@ export function AssistantLauncher({
                 paused={disabled}
                 followPointer={!disabled}
             />
+            {maintenance && !open && (
+                <span
+                    aria-hidden="true"
+                    data-maintenance-dot
+                    className="pointer-events-none absolute top-0 right-0 grid size-5 place-items-center rounded-full border border-warning-foreground/25 bg-warning text-warning-foreground ring-2 ring-surface"
+                >
+                    <Wrench className="size-3" strokeWidth={2} />
+                </span>
+            )}
         </button>
     );
 }

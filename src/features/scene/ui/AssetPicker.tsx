@@ -292,6 +292,7 @@ export function AssetPicker({
                             key={user?.id}
                             disabled={blocked}
                             guardNavigation={false}
+                            onUploadFallback={openUpload}
                             onSaved={() => {
                                 clearSearch();
                                 setError(null);

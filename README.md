@@ -29,6 +29,11 @@ Các biến trong `.env.example`:
 | `VITE_GOOGLE_CLIENT_ID` | Trống | Client ID cho đăng nhập Google OAuth (nếu bật) |
 | `VITE_API_PROXY_TARGET` | `http://localhost:4000` | Địa chỉ backend cho Vite dev proxy |
 | `VITE_VIEWER_ORIGIN` | `https://viewer.localhost:5174` | Origin của Bookaria Viewer dùng cho xem trước và tạo liên kết đọc/QR |
+| `VITE_AI_ASSISTANT_ENABLED` | `true` | Trợ lý Boki trong trang thiết kế và tương tác |
+| `VITE_AI_MODEL_3D_ENABLED` | `true` | Tạo mô hình 3D từ ảnh |
+| `VITE_AI_NARRATION_ENABLED` | `true` | Tạo giọng đọc từ văn bản |
+
+Đặt riêng từng biến thành `false` để Studio hiển thị trạng thái bảo trì. Ví dụ, `VITE_AI_NARRATION_ENABLED=false` vẫn cho phép tải tệp âm thanh lên từ máy. Giá trị `False`, `0`, `off` và `no` cũng tắt dịch vụ. Để trống hoặc bỏ biến sẽ bật dịch vụ. Khởi động lại Vite khi phát triển hoặc build và triển khai lại Studio trên production. Các cờ này chỉ điều khiển giao diện.
 
 Không lưu khóa bí mật trong các biến `VITE_*` vì giá trị được nhúng vào bundle trình duyệt khi build.
 

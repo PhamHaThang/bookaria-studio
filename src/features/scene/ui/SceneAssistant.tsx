@@ -65,6 +65,7 @@ import type {
     WorkflowVariable,
 } from '@/shared/contracts/scene.schema';
 import { useIsMobile } from '@/shared/hooks/use-mobile';
+import { aiServices } from '@/shared/lib/ai-services';
 import { cn } from '@/shared/lib/cn';
 import { Boki } from '@/shared/ui/Boki';
 import { Alert, AlertDescription } from '@/shared/ui/primitives/alert';
@@ -134,6 +135,7 @@ import {
 } from '@/shared/ui/primitives/select';
 import { Separator } from '@/shared/ui/primitives/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip';
+import { MaintenanceBadge, ServiceMaintenanceNotice } from '@/shared/ui/ServiceMaintenanceNotice';
 import { assetsApi, assetTypeLabels } from '../../assets';
 import { useAuth } from '../../auth';
 import { createSceneApi } from '../api/scene-api';
@@ -926,6 +928,7 @@ export function SceneAssistant({
             )}
             open={open}
             reaction={reaction}
+            maintenance={!aiServices.assistant}
             disabled={!open && props.disabled}
             onToggle={() => onOpenChange(!open)}
         />
@@ -2349,7 +2352,7 @@ const AssistantComposer = memo(function AssistantComposer({
     const libraryQuery = useDeferredValue(pickerQuery.trim().slice(0, 100));
     const library = useQuery({
         queryKey: ['assistant-library', sessionKey, libraryQuery],
-        enabled: open && pickerOpen && pickerSource === 'library',
+        enabled: aiServices.assistant && open && pickerOpen && pickerSource === 'library',
         queryFn: async ({ signal }) => {
             const pages = await Promise.all(
                 (['mine', 'library'] as const).map((scope) =>
@@ -3528,7 +3531,8 @@ function AssistantChat({
     );
     async function send(text = latestSession.current.input, pickedAsset?: AiChoiceAsset) {
         const before = latestSession.current;
-        if (request.current || disabled || missingTarget || !text.trim()) return;
+        if (!aiServices.assistant || request.current || disabled || missingTarget || !text.trim())
+            return;
         const currentPlan =
             sameScope && (proposal || (!stale && !appliedMessage)) ? plan : undefined;
         const selected = choices.filter(
@@ -4192,7 +4196,10 @@ function AssistantChat({
                     <Boki state="idle" size={36} />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <h2 className="m-0 font-semibold text-sm">Trợ lý Boki</h2>
+                    <div className="flex items-center gap-1.5">
+                        <h2 className="m-0 font-semibold text-sm">Trợ lý Boki</h2>
+                        {!aiServices.assistant && <MaintenanceBadge />}
+                    </div>
                     <p className="m-0 text-muted-foreground text-xs">
                         {surface === 'design' ? 'Thiết kế trang' : 'Tương tác'}
                     </p>
@@ -4215,7 +4222,7 @@ function AssistantChat({
                     title="Cuộc trao đổi mới"
                     aria-label="Cuộc trao đổi mới"
                     onClick={fresh}
-                    disabled={!session.messages.length && !hasDraft}
+                    disabled={!aiServices.assistant || (!session.messages.length && !hasDraft)}
                 >
                     <Plus />
                 </Button>
@@ -4299,6 +4306,8 @@ function AssistantChat({
                     onCopySession={() => void handleCopyDebugSession()}
                     onClose={handleCloseDebug}
                 />
+            ) : !aiServices.assistant && !session.messages.length ? (
+                <ServiceMaintenanceNotice service="assistant" onClose={close} />
             ) : (
                 <>
                     <AssistantTranscript
@@ -4308,7 +4317,7 @@ function AssistantChat({
                         emptyDescription={emptyDescription}
                         suggestions={suggestions}
                         pending={pending}
-                        disabled={disabled}
+                        disabled={disabled || !aiServices.assistant}
                         pausedActivity={Boolean(preview)}
                         activityRef={activity}
                         freshReply={freshReply}
@@ -4344,35 +4353,39 @@ function AssistantChat({
                         onSendChoice={handleSendChoice}
                         onOpenSketchfab={openSketchfab}
                     />
-                    <AssistantComposer
-                        ref={composerHandle}
-                        open={open}
-                        sessionKey={sessionKey}
-                        surface={surface}
-                        initialInput={composerSession.input}
-                        initialReferences={composerSession.references ?? EMPTY_REFERENCES}
-                        hasMessages={session.messages.length > 0}
-                        disabled={disabled}
-                        pending={pending}
-                        missingTarget={missingTarget}
-                        visionEnabled={visionEnabled}
-                        expanded={expanded}
-                        targetRule={targetRule}
-                        targetObject={targetObject}
-                        targetRuleId={session.targetRuleId}
-                        targetObjectId={session.targetObjectId}
-                        objects={scene.objects}
-                        rules={scene.interactions}
-                        pageChoices={pageChoices}
-                        rememberedLibraryAssets={rememberedLibraryAssets}
-                        onDraftChange={handleDraftChange}
-                        onLibraryData={handleLibraryData}
-                        onSend={handleSendFromComposer}
-                        onCancel={cancel}
-                        onToggleVision={handleToggleVision}
-                        onChangeScope={handleChangeScope}
-                        onError={setError}
-                    />
+                    {!aiServices.assistant ? (
+                        <ServiceMaintenanceNotice service="assistant" variant="inline" />
+                    ) : (
+                        <AssistantComposer
+                            ref={composerHandle}
+                            open={open}
+                            sessionKey={sessionKey}
+                            surface={surface}
+                            initialInput={composerSession.input}
+                            initialReferences={composerSession.references ?? EMPTY_REFERENCES}
+                            hasMessages={session.messages.length > 0}
+                            disabled={disabled}
+                            pending={pending}
+                            missingTarget={missingTarget}
+                            visionEnabled={visionEnabled}
+                            expanded={expanded}
+                            targetRule={targetRule}
+                            targetObject={targetObject}
+                            targetRuleId={session.targetRuleId}
+                            targetObjectId={session.targetObjectId}
+                            objects={scene.objects}
+                            rules={scene.interactions}
+                            pageChoices={pageChoices}
+                            rememberedLibraryAssets={rememberedLibraryAssets}
+                            onDraftChange={handleDraftChange}
+                            onLibraryData={handleLibraryData}
+                            onSend={handleSendFromComposer}
+                            onCancel={cancel}
+                            onToggleVision={handleToggleVision}
+                            onChangeScope={handleChangeScope}
+                            onError={setError}
+                        />
+                    )}
                 </>
             )}
         </>
@@ -4389,6 +4402,7 @@ function AssistantChat({
                     <DialogContent
                         showCloseButton={false}
                         onOpenAutoFocus={(event) => {
+                            if (!aiServices.assistant) return;
                             event.preventDefault();
                             composerHandle.current?.focus();
                         }}
